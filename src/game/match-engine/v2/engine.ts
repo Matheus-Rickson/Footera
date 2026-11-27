@@ -19,8 +19,9 @@ import type {
   ChanceType, EventType, Intervention, MatchConditions, MatchEvent, MatchOptions, MatchOutcome, MatchPlayer, MatchTick, MatchTrack,
   PlayerReport, ShotOutcome, SubSuggestion, TeamSheet, TeamStats, TeamTactics, TrackKind,
 } from '../types.ts';
-import { PASS_CROSS, PASS_LONG, PASS_OK, TICK_STATS, TRACK_HEAD, TRACK_KIND, TRACK_SLOTS } from '../types.ts';
+import { PASS_CROSS, PASS_LONG, PASS_OK, TICK_STATS, TRACK_HEAD2, TRACK_KIND, TRACK_SLOTS } from '../types.ts';
 import { createAnalysis } from './analysis.ts';
+import { INTENT, runKind, type RunKind } from './intents.ts';
 import { talkDelta } from '../teamTalk.ts';
 import { cardMultiplier, inGameMultiplier, tacticsMultiplier, talkWithMotivation } from '../../coach-engine/coach.ts';
 import { POS_NAME } from '../../../shared/positions.ts';
@@ -40,25 +41,54 @@ export const K2 = {
   /** custo de perder a bola (cresce perto do próprio gol) */
   loss: 0.035,
   /** peso do chute (× xG da posição) e custo fixo de finalizar (troca a posse por um chute) */
-  shot: 2, shotCost: 0.038,
+  shot: 2, shotCost: 0.063,
   /** tentativa de desarme de quem está a até 2 m do portador (por ação) e chance de falta numa disputa */
-  tackleTry: 0.7, foul: 0.16,
+  tackleTry: 0.62, foul: 0.18,
   /** movimento próprio sem a bola (m): amplitude com a bola e sem ela; aproximação de quem está perto do portador (fração) */
-  wander: 3, wanderDef: 1.5, support: 0.05,
+  wander: 2.2, wanderDef: 1.2, support: 0.05,
   /** com um atacante só, quanto os meias a mais atacam a área */
   loneRun: 0.3,
   /** passe para trás: fração da perda de avanço que pesa (1 = igual ao ganho para frente); bônus de girar a bola quando não há passe bom
    * para frente (recycle), só com o portador a até recZone m do próprio gol; erro do passe livre para trás × backSafe; zagueiro a no
    * máximo cbGap m atrás do portador no ataque */
-  back: 1, recycle: 0.08, recZone: 50, backSafe: 0.5, backLane: 1, longPen: 0.006, passBase: 0.835, patOpen: 0.9, recvR: 3, recvK: 2.6, cbGap: 8, passSkill: 0.14, laneW: 0.9,
+  back: 1, recycle: 0.17, recZone: 50, backSafe: 0.5, backLane: 1, longPen: 0.006, passBase: 0.835, patOpen: 0.9, recvR: 3, recvK: 2.6, cbGap: 6, passSkill: 0.14, laneW: 0.9,
   /** distância (m) até a linha da bola para contar interceptação ou desarme; mais longe, a bola sobrou e é recuperação */
   credR: 1.25,
+  /** relógio contínuo: micro-passo (s) em que a bola e os jogadores andam; velocidade da bola no passe (m/s) e tempo mínimo de voo */
+  sub: 1, ballV: 18, flyMin: 0.3,
+  /** peso do cruzamento (× chance de cabeceio de quem está na área) */
+  cross: 0.8,
+  /** dentro da própria área o defensor tenta o desarme menos (× chance de bote): evita o pênalti */
+  boxTry: 0.45,
+  /** quanto cada nível de pressão do adversário tira da precisão do passe */
+  pressAcc: 0.025,
+  /** quanto o marcador colado tira do passe a mais (ou a menos) por nível de pressão acima (abaixo) de 3: quem pressiona chega com mais força */
+  pressNear: 0.03,
+  /** pressão 4–5: quanto o terceiro jogador sobe na saída de bola (fração por nível acima de 3); função de pressão (fx.press): alcance a mais (m por 1,0 de fx) */
+  press3: 0.08, pressRoleReach: 30,
+  /** pressão: bote a mais por nível acima de 3 (fração) e cansaço a mais por nível (carga por minuto) */
+  pressTry: 0, pressLoad: 0.15,
+  /** jogo longo da função: bônus do lançamento para a frente (× (fx.long − 1)) */
+  longFx: 0.005,
+  /** quanto a função finalizadora (fx.shoot) faz o jogador atacar a área (× (shoot − 1)) */
+  shootRun: 0.3,
+  /** peso da função nas decisões (chutar, cruzar, procurar o finalizador): (fx)^fxExp. v0.13: era 1,5 no chute e 1 no cruzamento — a
+   * função fazia o jogador escolher lances piores (ponta invertido chutava 5× mais que o aberto, lateral ofensivo cruzava sem parar) */
+  fxExp: 0.6,
   /** impedimento num passe para frente a um atacante adiantado */
   offside: 0.019,
   /** escanteio: chance de virar finalização de cabeça */
   cornerShot: 0.3,
+  /** segundo atacante (SA) com o time no ataque: joga do lado da bola, a `ssDrift` × a distância da âncora dele ao meio. Até a v0.13 ele
+   * ficava sempre na esquerda (âncora S1, x 32) e só o meia e o ala da esquerda tinham com quem tabelar: no 4-4-2 com atributos iguais,
+   * meia esquerdo 4,0 passes decisivos por jogo × direito 2,3. (0 desliga; 1 mantém a distância antiga; 1,6 devolve a força das formações
+   * com dois atacantes, medida no Laboratório) */
+  ssDrift: 1.6,
+  /** peso da qualidade de quem recebe na escolha do passe (o time procura quem joga melhor com a bola), em relação à média do time:
+   * sem isso, quanto cada ala jogava dependia só de onde ele estava, não de quem ele era */
+  recvQ: 0.001,
   /** mando de campo: multiplicador da qualidade de quem joga em casa */
-  home: 1.097,
+  home: 1.05,
   /** lesão por minuto em campo (mesma base da v1) */
   injury: 0.00006,
   /** desvio da forma do dia de cada time */
@@ -71,16 +101,48 @@ export const K2 = {
   thruLag: 0.15,
   /** mentalidade (−1 defensiva, +1 ofensiva): quanto a linha sobe com a bola (m), quanto a linha sem a bola sobe (ofensiva) ou recua (defensiva)
    * e quanto a distância entre as linhas sem a bola encolhe (defensiva) ou estica (ofensiva) */
-  mtAtt: 3, mtAttDown: 1.5, mtLineUp: 8, mtLineDown: 2, mtCompact: 0.25,
+  /** linha defensiva (1–5): quanto o time sobe com a bola e sem ela, por nível acima de 3 (m) */
+  lineAtt: 1, lineDef: 4, lineDefDown: 2,
+  /** linha alta: o zagueiro corre de costas para o próprio gol e demora mais a virar na bola às costas (s por nível acima de 3) */
+  lineTurn: 0.3,
+  /** linha baixa protege a área (xG cedido × (1 + lineOrg × (linha − 3))) */
+  lineOrg: 0.03, lineOrgDown: 0.06,
+  /** contra-ataque (v0.13): quem perde a bola com mais de `expoN` jogadores à frente dela cede, por jogador a mais, `expo` de xG e
+   * `expoProg` de avanço a quem a recuperou, por `expoT` s */
+  expo: 0.04, expoN: 3, expoProg: 0.15, expoT: 15,
+  mtAtt: 1.5, mtAttDown: 1, mtLineUp: 5, mtLineDown: 2, mtCompact: 0.25,
   /** saturação da diferença de qualidade numa disputa e teto do efeito de um goleiro fraco na conversão */
   duelCap: 0.15, gkModMax: 1.6,
   /** risco das funções do time (soma de fx.risk: laterais ofensivos, zagueiros agressivos…): a linha sobe (m por ponto) e a área fica menos protegida */
   riskLine: 0, riskOrg: 0.09,
   /** mentalidade: proteção da área de quem defende (o xG cedido × (1 + mtOrg × mentalidade)) e o ganho próprio no avanço e no chute */
-  mtOrg: 0.25, mtProg: 0.03, mtShot: 0.05,
-  /** tempo fixo de um passe certo (s), além do voo da bola: domínio, ajeitar e olhar */
-  passT: 3.7,
+  mtOrg: 0.32, mtOrgUp: 0.3, mtProg: 0.03, mtShot: 0.05,
+  /** mentalidade na forma (v0.13): quanto mais gente ataca a área (fração da corrida) e quanto o time abre (fração da largura) */
+  mtRun: 0.15, mtRunDown: 0.08, mtWidth: 0.05,
+  /** tempo fixo de um passe certo (s), além do voo da bola: domínio, ajeitar e olhar (× fator da zona: mais longo atrás, curto no ataque) */
+  passT: 4.6,
+  /** fator do tempo com a bola por zona: dwell0 no próprio gol, caindo dwellK por metro de profundidade, entre dwellMin e dwellMax */
+  dwell0: 1.15, dwellK: 0.004, dwellMin: 0.85, dwellMax: 1.3,
+  /** cinemática (v0.12, Etapa B): aceleração (m/s²) de quem se reposiciona e de quem corre para a bola; trote = fração da velocidade
+   * máxima nos ajustes de posição; acima de `hurry` m do alvo (ou correndo para a bola) dispara; `arrive` s para frear ao chegar */
+  accel: 5, runAccel: 7, jog: 0.55, hurry: 12, arrive: 0.8,
+  /** quem está com a bola conduz enquanto decide (m/s): com espaço (adversário a 10 m ou mais) e apertado (a 4 m ou menos, protege) */
+  carryOpen: 2.6, carryTight: 0.9,
+  /** quanto quem está com a bola avança conduzindo enquanto decide (m além de onde a recebeu); o resto é girar e proteger */
+  carryFwd: 0.8,
+  /** trote de quem defende (fração da velocidade máxima): o bloco sem a bola se ajusta mais rápido que o time com ela */
+  jogDef: 0.8,
+  /** corridas da função (infiltrar, recuar, ultrapassar, chegar de trás): ciclo (s) e duração de cada corrida (s) */
+  runCycle: 20, runLen: 3,
+  /** força de cada corrida (1 = inteira): infiltração, recuo, ultrapassagem e chegada de trás */
+  runBehind: 1, runDrop: 0.5, runOverlap: 0.5, runLate: 0.5,
+  /** conversão: base do fator de quem finaliza (× xG; 0,9 × qualidade por cima) e chance de o cruzamento cortado virar escanteio */
+  finBase: 0.445, cutCorner: 0.62,
 };
+/** fator do tempo com a bola na profundidade `d` (m do próprio gol) */
+const dwellAt = (d: number) => clampN(K2.dwell0 - K2.dwellK * d, K2.dwellMin, K2.dwellMax);
+/** altura máxima (m) de uma bola longa de `d` metros: rasteira até 28 m, depois sobe até 12 m */
+const loftOf = (d: number) => (d > 28 ? Math.min(12, (d - 24) * 0.35) : 0);
 
 /** Posições que recompõem (a v1 usa o mesmo grupo para "tirar alguém da defesa" ao buscar o resultado). */
 const DEFENSIVE_OUT = new Set<Position>(['CB', 'LB', 'RB', 'LWB', 'RWB', 'DM', 'CM', 'LM', 'RM']);
@@ -97,6 +159,8 @@ const CB_PAIR_WIDTH = 0.25;
 export const DEF_WIDTH: Record<Position, number> = { GK: 0, CB: 0.48, LB: 0.6, RB: 0.6, LWB: 0.6, RWB: 0.6, DM: 0.3, CM: 0.4, LM: 0.5, RM: 0.5, AM: 0.5, LW: 0.45, RW: 0.45, SS: 0.6, CF: 0.6, ST: 0.6 };
 /** com a bola no último terço: quanto cada posição ataca a área (0 = segura a posição, 1 = sempre chega) */
 export const RUN: Record<Position, number> = { GK: 0, CB: 0, LB: 0.05, RB: 0.05, LWB: 0.2, RWB: 0.2, DM: 0, CM: 0.3, LM: 0.4, RM: 0.4, AM: 0.45, LW: 0.6, RW: 0.6, SS: 0.6, CF: 1, ST: 1 };
+/** técnico da IA perdendo aos 70': formação mais ofensiva a partir da atual (mais um atacante ou alas no lugar de laterais) */
+const AI_MORE_ATTACKING: Record<string, string> = { '4-2-3-1': '4-3-3', '4-1-4-1': '4-3-3', '4-4-2': '4-3-3', '4-3-3': '3-4-3', '5-3-2': '3-5-2', '3-5-2': '3-4-3' };
 const CORNER_W: Record<Position, number> = { GK: 0, CB: 0.8, LB: 0.2, RB: 0.2, DM: 0.3, CM: 0.3, AM: 0.2, LW: 0.15, RW: 0.15, ST: 1, LWB: 0.15, RWB: 0.15, LM: 0.15, RM: 0.15, SS: 0.5, CF: 1.1 };
 
 interface Live {
@@ -106,18 +170,48 @@ interface Live {
   fatigue: number; f0: number; yellow: number; out: boolean; rep: PlayerReport;
   role: RoleDef; roleK: number;
   /** multiplicador de rendimento do momento (prontidão × posição × função × cansaço × time) */ m: number;
+  /** velocidade de corrida (m/s) do momento, atualizada junto com a forma */ spd: number;
+  /** parâmetros fixos da forma para a posição e a função atuais (refeitos quando uma das duas muda) */ sp?: ShapeParams;
+  /** velocidade atual (m/s, vetor): a aceleração é limitada, ninguém sai parado na velocidade máxima */ vel: P;
+  /** intenção do momento (`INTENT`, gravada no trajeto) */ it: number;
   /** índice no trajeto */ ti: number;
 }
 interface TeamState {
   idx: Side; sheet: TeamSheet; tac: TeamTactics; active: Live[]; all: Live[]; bench: MatchPlayer[]; subsUsed: number; formation: string;
   fx: { build: number; risk: number; sweep: number }; stats: TeamStats; held: number; goals: number; mul: number;
 }
-type Restart = { kind: 'kickoff' | 'goalkick' | 'throw' | 'corner' | 'freekick' | 'penalty'; team: Side; at: P; fouled?: Live | null };
+type Restart = { kind: 'kickoff' | 'goalkick' | 'throw' | 'corner' | 'freekick' | 'penalty'; team: Side; at: P; fouled?: Live | null; afterGoal?: boolean };
 
 const a20 = (v: number) => v / 20;
 
+/** o que a forma usa de cada jogador e só muda com a posição ou a função (a forma roda a cada segundo de jogo) */
+interface ShapeParams {
+  slot: Position; role: RoleDef;
+  gk: boolean; cb: boolean; fb: boolean; fwd: boolean; midRun: boolean;
+  tAtt: number; tDef: number; risk: number; shoot: number; sweep: number; inside: number;
+  push: number; run: number; dDepth: number; dWidth: number;
+  /** corrida típica da função (infiltrar, recuar para receber, ultrapassar, chegar de trás) */ rk: RunKind | null;
+}
+const shapeParams = (slot: Position, role: RoleDef): ShapeParams => {
+  const tilt = role.fx.tilt ?? {};
+  return {
+    slot, role, gk: slot === 'GK', cb: slot === 'CB', fb: slot === 'LB' || slot === 'RB', fwd: ATTACKERS.has(slot),
+    midRun: slot === 'CM' || slot === 'LM' || slot === 'RM' || slot === 'AM',
+    tAtt: tilt.att ?? 0, tDef: tilt.def ?? 0, risk: Math.max(0, role.fx.risk ?? 0), shoot: role.fx.shoot ?? 1, sweep: role.fx.sweep ?? 0, inside: role.fx.inside ?? 0,
+    push: ATT_PUSH[slot] ?? 0, run: RUN[slot], dDepth: DEF_DEPTH[slot], dWidth: DEF_WIDTH[slot], rk: runKind(slot, role),
+  };
+};
+
 export function simulateMatchV2(home: TeamSheet, away: TeamSheet, opts: MatchOptions): MatchOutcome {
   const rng: Rng = createRng(`match2:${opts.seed}`);
+  /** o melhor de `xs` por `score`; no empate (elencos com atributos iguais), sorteia entre os empatados. Até a v0.13 o `sort` deixava o
+   * primeiro da escalação (o lateral esquerdo) com todos os escanteios, faltas e pênaltis empatados: o lado do campo pesava, não os
+   * atributos. (só sorteia quando há empate: os outros jogos ficam iguais) */
+  const bestBy = <X,>(xs: readonly X[], score: (x: X) => number): X | null => {
+    let top: X[] = [], bs = -Infinity;
+    for (const x of xs) { const v = score(x); if (v > bs + 1e-9) { bs = v; top = [x]; } else if (v > bs - 1e-9) top.push(x); }
+    return top.length > 1 ? top[Math.floor(rng.next() * top.length)]! : top[0] ?? null;
+  };
   const conditions: MatchConditions = opts.conditions ?? { weather: 'clear', pitch: 'good' };
   const hAdv = opts.neutral ? 0 : 1;
   const events: MatchEvent[] = [];
@@ -129,7 +223,7 @@ export function simulateMatchV2(home: TeamSheet, away: TeamSheet, opts: MatchOpt
   const mk = (sheet: TeamSheet, idx: Side): TeamState => {
     const all = sheet.lineup.map((l, k) => {
       const f0 = startFatigue(l.player.condition);
-      const live = { p: { ...l.player }, slot: l.slot, x: l.x, y: l.y, pos: { x: 0, y: 0 }, tgt: { x: 0, y: 0 }, fatigue: f0, f0, yellow: 0, out: false, rep: newReport(l.player, idx, l.slot, true, 0), m: 1, ti: k } as Live;
+      const live = { p: { ...l.player }, slot: l.slot, x: l.x, y: l.y, pos: { x: 0, y: 0 }, tgt: { x: 0, y: 0 }, fatigue: f0, f0, yellow: 0, out: false, rep: newReport(l.player, idx, l.slot, true, 0), m: 1, spd: 6, ti: k, vel: { x: 0, y: 0 }, it: INTENT.hold } as Live;
       setRole(live, l.role);
       return live;
     });
@@ -169,6 +263,8 @@ export function simulateMatchV2(home: TeamSheet, away: TeamSheet, opts: MatchOpt
 
   // ---------- qualidades usadas nas disputas (0..~1,1) ----------
   const A = (l: Live) => l.p.attributes;
+  /** o que o jogador faz com a bola nos pés (para a escolha de quem recebe) */
+  const qBall = (l: Live) => q.pass(l) * 0.45 + q.dribble(l) * 0.35 + q.cross(l) * 0.2;
   const q = {
     pass: (l: Live) => (a20(A(l).technical.passing) * 0.55 + a20(A(l).mental.vision) * 0.2 + a20(A(l).technical.firstTouch) * 0.1 + a20(A(l).mental.decisions) * 0.15) * l.m,
     dribble: (l: Live) => (a20(A(l).technical.dribbling) * 0.5 + a20(A(l).physical.agility) * 0.25 + a20(A(l).physical.pace) * 0.25) * l.m,
@@ -201,14 +297,32 @@ export function simulateMatchV2(home: TeamSheet, away: TeamSheet, opts: MatchOpt
   let restart: Restart | null = null;
   /** última troca de posse (segundos absolutos) e profundidade onde ela aconteceu, para classificar contra-ataques */
   let regainAt = -999, regainDepth = 50, possActions = 0;
+  /** quantos jogadores de quem perdeu a bola ficaram à frente dela além de `K2.expoN` (vale durante o contra-ataque) */
+  let caught = 0;
+  const counterOn = () => gameSec - regainAt < K2.expoT && possActions <= 5;
   /** último passe completado (assistência / passe decisivo) */
   let lastPass: { from: Live; to: Live; cross: boolean } | null = null;
   let gameSec = 0;
   let secInTick = 0;
-  /** trajeto: tempo de movimento já passado dentro do lance atual (o quadro sai na hora em que as posições valem, não no início
-   * do lance) e o último segundo gravado no minuto (os quadros nunca voltam no tempo). Só o trajeto usa; o jogo não muda. */
-  let motion = 0, lastStamp = 0, lastStampTick = -1;
+  /** relógio dentro da ação atual (segundos já andados pelos micro-passos) e último segundo gravado no trajeto (os quadros nunca
+   * voltam no tempo) */
+  let stepT = 0, lastStamp = 0, lastStampTick = -1;
+  /** bola em movimento: conduzida por quem está com ela (state 0) ou solta no ar/no chão (1 passe, 2 chute, 3 sem dono, 4 parada à
+   * espera da cobrança). Em `dur` segundos ela vai de `from` a `to`; `runners` correm até `to` (quem recebe, quem disputa) e
+   * `target` é o companheiro a quem o passe se destina (desenho da linha do passe) */
+  type Motion = { from: P; to: P; dur: number; t: number; state: 0 | 1 | 2 | 3 | 4; runners: Live[]; target: Live | null; goTo?: Array<[Live, P]>; peak: number };
+  let mv: Motion | null = null;
+  /** última vez (segundos de jogo) em que a forma dos dois times foi recalculada */
+  let shapedAt = -99;
+  /** refaz a forma dos dois times com a bola onde ela está e atualiza a velocidade de cada um (o cansaço muda devagar) */
+  const reshape = (): void => {
+    shape(T[poss], true); shape(T[1 - poss as Side], false); shapedAt = gameSec;
+    if (gameSec - spdAt >= 10) { spdAt = gameSec; for (const t of T) for (const l of t.active) l.spd = q.speed(l); }
+  };
+  let spdAt = -99;
   let debt = 0;
+  /** condução enquanto decide: para quem (refeita a cada 1,5 s), para onde, a que velocidade e desde quando está com a bola */
+  let hcFor: Live | null = null, hcTo: P = { x: 0, y: 0 }, hcV = 0, hcAt = -99, hcSince = 0, hcD0 = 0;
 
   const sideOf = (l: Live): Side => (T[0].active.includes(l) ? 0 : 1);
   const placeAll = (): void => {
@@ -221,6 +335,13 @@ export function simulateMatchV2(home: TeamSheet, away: TeamSheet, opts: MatchOpt
   const ease = (t: TeamState) => { const lead = t.goals - opp(t).goals; return lead >= 3 ? Math.pow(K2.leadEase, lead - 2) : 1; };
   // áreas de trabalho da marcação (reaproveitadas: shape roda a cada ação)
   const thD: number[] = new Array(11), thX: number[] = new Array(11), thY: number[] = new Array(11), freeL: Live[] = new Array(11);
+  /** seno aproximado (erro < 0,1%): a forma roda a cada segundo de jogo e o Math.sin com ângulos grandes pesava */
+  const fsin = (a: number): number => {
+    let x = a * 0.15915494309189535; x -= Math.floor(x); // fração da volta (0–1)
+    const y = x < 0.5 ? x * 2 : x * 2 - 1, v = 4 * y * (1 - y); // parábola por meia volta
+    const r = v * (0.775 + 0.225 * v);
+    return x < 0.5 ? r : -r;
+  };
   function shape(t: TeamState, attacking: boolean): void {
     const o = opp(t);
     const bd = depthOf(t.idx, ball.x);
@@ -234,62 +355,90 @@ export function simulateMatchV2(home: TeamSheet, away: TeamSheet, opts: MatchOpt
     if (!attacking) for (const l of o.active) if (l.slot !== 'GK') deepest = Math.min(deepest, depthOf(t.idx, l.pos.x), depthOf(t.idx, l.tgt.x));
     let nCB = 0;
     let nFwd = 0;
-    for (const l of t.active) { if (l.slot === 'CB') nCB++; else if (ATTACKERS.has(l.slot)) nFwd++; }
+    for (const l of t.active) {
+      let sp = l.sp;
+      if (!sp || sp.slot !== l.slot || sp.role !== l.role) sp = l.sp = shapeParams(l.slot, l.role);
+      if (sp.cb) nCB++; else if (sp.fwd) nFwd++;
+    }
     // um atacante só: os meias chegam à área para acompanhá-lo
     const lone = nFwd <= 1 ? K2.loneRun : 0;
     const hOwn = attacking && holder && t.active.includes(holder) ? holder : null;
+    const tSign = t.idx === 0 ? 1 : -1;
+    const attLine = clampN(17 + 0.5 * (bd - 20) + K2.lineAtt * (tac.defensiveLine - 3) + (mt > 0 ? K2.mtAtt : K2.mtAttDown) * mt, 13, 60);
+    const relK = 0.62 * (1 + 0.03 * (tac.tempo - 3)), goK = clampN((bd - 58) / 27, 0, 1), runSide = ball.y < MID_Y ? -1 : 1;
+    const wf = 0.8 + 0.07 * (tac.width - 3) + K2.mtWidth * mt;
     for (const l of t.active) {
-      if (l.slot === 'GK') {
+      const sp = l.sp!;
+      if (sp.gk) {
         const own = attacking ? clampN(5 + 0.12 * (bd - 20), 3, 18) : clampN(3 + 0.1 * (bd - 25), 2.5, 14);
-        l.tgt = { x: xOf(t.idx, own + 4 * (l.role.fx.sweep ?? 0)), y: MID_Y + (ball.y - MID_Y) * 0.22 };
+        l.tgt = { x: xOf(t.idx, own + 4 * sp.sweep), y: MID_Y + (ball.y - MID_Y) * 0.22 };
+        l.it = INTENT.keeper;
         continue;
       }
-      const tilt = l.role.fx.tilt ?? {};
       const rel = l.y - 19;
       // lado no campo (-1 = y 0, 1 = y 68): a âncora vai da esquerda (0) à direita (100) de quem ataca; o visitante ataca no sentido
       // contrário, então a esquerda dele fica do outro lado (até a v0.10.0 os dois times usavam o mesmo lado: alas espelhados)
-      const sy = (t.idx === 0 ? 1 : -1) * ((l.x - 50) / 50);
+      const sy = tSign * ((l.x - 50) / 50);
       // movimento próprio de cada jogador (determinístico, sem sorteio): procura espaço em ciclos de 25–60 s, em fase diferente
       // dos companheiros — o time não anda como um bloco rígido
       // (v0.11.1: períodos próprios por jogador ou dois ritmos somados deixavam o desenho menos repetitivo, mas o equilíbrio entre
       // formações piorava de 0,11 para 0,17–0,20 com 1680 jogos; ficou como estava)
       const ph = l.ti * 2.399 + t.idx * 1.7;
-      const wx = Math.sin(gameSec / (4 + (l.ti % 3) * 1.3) + ph), wy = Math.sin(gameSec / (5.5 + (l.ti % 4) * 0.9) + ph * 1.7);
+      const wx = fsin(gameSec / (4 + (l.ti % 3) * 1.3) + ph), wy = fsin(gameSec / (5.5 + (l.ti % 4) * 0.9) + ph * 1.7);
       let d: number, yy: number;
+      // a corrida da função acontece em janelas (`runLen` s a cada `runCycle` s), em fase diferente para cada jogador
+      const runOn = sp.rk !== null && ((gameSec + l.ti * 7.3 + t.idx * 3.1) % K2.runCycle) < K2.runLen;
       if (attacking) {
-        const line = clampN(17 + 0.5 * (bd - 20) + 3 * (tac.defensiveLine - 3) + (mt > 0 ? K2.mtAtt : K2.mtAttDown) * mt, 13, 60);
-        d = line + rel * 0.62 * (1 + 0.03 * (tac.tempo - 3)) + 10 * (tilt.att ?? 0) - 8 * (tilt.def ?? 0) + 3 * Math.max(0, l.role.fx.risk ?? 0);
+        l.it = INTENT.hold;
+        d = attLine + rel * relK + 10 * sp.tAtt - 8 * sp.tDef + 3 * sp.risk;
         // no último terço, quem é de área ataca o espaço (cruzamento, infiltração); antes disso, respeita a linha de impedimento
-        d += ATT_PUSH[l.slot] ?? 0;
+        d += sp.push;
         // saída de bola: no próprio campo o zagueiro se oferece perto do portador (opção de passe para girar)
-        if (l.slot === 'CB' && bd < 60) d = Math.max(d, bd - K2.cbGap);
+        if (sp.cb && bd < 60) { d = Math.max(d, bd - K2.cbGap); l.it = INTENT.offer; }
         // com três zagueiros atrás, o lateral apoia como ala
-        if ((l.slot === 'LB' || l.slot === 'RB') && nCB >= 3) d += FB_BACK3_PUSH;
+        if (sp.fb && nCB >= 3) d += FB_BACK3_PUSH;
         // (função finalizadora ataca mais a área; função de apoio, menos)
-        const run = clampN(RUN[l.slot] + (l.slot === 'CM' || l.slot === 'LM' || l.slot === 'RM' || l.slot === 'AM' ? lone : 0) + 1.5 * (tilt.att ?? 0) - 1.2 * (tilt.def ?? 0) + 0.1 * mt + 0.6 * ((l.role.fx.shoot ?? 1) - 1), 0, 1);
+        // (v0.13: só a inclinação defensiva positiva segura a corrida — a negativa fazia o lateral ofensivo entrar na área como centroavante)
+        const run = clampN(sp.run + (sp.midRun ? lone : 0) + 1.5 * sp.tAtt - 1.2 * Math.max(0, sp.tDef) + (mt > 0 ? K2.mtRun : K2.mtRunDown) * mt + K2.shootRun * (sp.shoot - 1), 0, 1);
         // a corrida cresce conforme a bola avança (de 58 m até 85 m de profundidade)
-        const go = run * clampN((bd - 58) / 27, 0, 1);
-        if (go > 0) d = Math.max(d, d + (L - 13 + 5 * sy * (ball.y < MID_Y ? -1 : 1) - d) * go);
+        const go = run * goK;
+        // (v0.13.1: o segundo atacante já joga do lado da bola, então ataca a área como quem está desse lado; antes usava o lado da
+        // âncora e, no 3-5-2, o ala esquerdo criava 1,33 vez mais que o direito com atributos iguais)
+        const sideK = l.slot === 'SS' ? Math.abs(sy) * runSide : sy;
+        if (go > 0) d = Math.max(d, d + (L - 13 + 5 * sideK * runSide - d) * go);
+        if (go > 0.15) l.it = INTENT.box;
+        else if (Math.abs(sy) * (1 - sp.inside) > 0.55 && !sp.fwd && !sp.cb) l.it = INTENT.width;
         d += K2.wander * wx;
-        const wf = 0.8 + 0.07 * (tac.width - 3);
-        yy = MID_Y + sy * 31 * wf + (ball.y - MID_Y) * 0.18 + K2.wander * 1.2 * wy;
+        // (quem fecha por dentro, como o lateral invertido, troca a largura pelo meio)
+        yy = MID_Y + sy * 31 * wf * (1 - sp.inside) + (ball.y - MID_Y) * 0.18 + K2.wander * 1.2 * wy;
+        // (o segundo atacante joga do lado da bola: tabela com o ala que está com ela, dos dois lados, e não só com o do seu lado)
+        if (l.slot === 'SS' && K2.ssDrift > 0) yy += Math.abs(sy) * 31 * wf * (1 - sp.inside) * (K2.ssDrift * Math.tanh((ball.y - MID_Y) / 6) - Math.sign(sy));
+        // corrida da função (com a bola do time no campo de ataque ou na construção)
+        if (runOn && go <= 0.45) {
+          if (sp.rk === 'behind' && bd > 35 && bd < 85) { d = Math.max(d, d + (offLine - 0.5 - d) * K2.runBehind); l.it = INTENT.behind; }
+          else if (sp.rk === 'drop' && bd > 30) { d -= 6 * K2.runDrop; yy += (ball.y - yy) * 0.3 * K2.runDrop; l.it = INTENT.drop; }
+          // (com três zagueiros o lateral já joga como ala: a ultrapassagem é do lateral de uma linha de quatro)
+          else if (sp.rk === 'overlap' && bd > 45 && nCB < 3) { d += 6 * K2.runOverlap; yy += (MID_Y + sy * 33 - yy) * K2.runOverlap; l.it = INTENT.overlap; }
+          else if (sp.rk === 'late' && bd > 55) { d += 5 * K2.runLate; l.it = INTENT.box; }
+        }
         // quem está perto do portador se aproxima para dar a opção de passe (apoio)
         if (hOwn && hOwn !== l) {
           const hdp = depthOf(t.idx, hOwn.pos.x), hy = hOwn.pos.y - yy;
-          if (Math.abs(hdp - d) < 22 && Math.abs(hy) < 22) { d += (hdp - d) * K2.support; yy += hy * K2.support; }
+          if (Math.abs(hdp - d) < 22 && Math.abs(hy) < 22) { d += (hdp - d) * K2.support; yy += hy * K2.support; if (l.it === INTENT.hold && Math.abs(hdp - d) < 14 && Math.abs(hy) < 14) l.it = INTENT.support; }
         }
         d = Math.min(d, Math.max(offLine - 0.5, go > 0.45 ? L - 7 : 0));
       } else {
         // a linha segura uns 10–11 m (marca do pênalti) enquanto a bola não entra na área; quem infiltra fica com o marcador
         const floor = bd < 18 ? 5.5 : 10.5;
         // mentalidade: a ofensiva adianta muito a linha (espaço às costas); a defensiva recua pouco e encurta o bloco (abaixo)
-        const line = Math.max(floor, Math.min(clampN(9 + 0.42 * bd + 4 * (tac.defensiveLine - 3) + (mt > 0 ? K2.mtLineUp : K2.mtLineDown) * mt + K2.riskLine * t.fx.risk, 6, 44), bd - 2, deepest - 0.8));
+        const line = Math.max(floor, Math.min(clampN(9 + 0.42 * bd + (tac.defensiveLine > 3 ? K2.lineDef : K2.lineDefDown) * (tac.defensiveLine - 3) + (mt > 0 ? K2.mtLineUp : K2.mtLineDown) * mt + K2.riskLine * t.fx.risk, 6, 44), bd - 2, deepest - 0.8));
         // sem a bola todo time recompõe num bloco compacto: quem joga mais à frente recua para perto da linha do meio
         // (o centroavante fica uns 20 m à frente da defesa), e quem joga aberto fecha por dentro
-        d = line + DEF_DEPTH[l.slot] * (1 + K2.mtCompact * mt) + 4 * (tilt.att ?? 0) - 4 * (tilt.def ?? 0);
+        d = line + sp.dDepth * (1 + K2.mtCompact * mt) + 4 * sp.tAtt - 4 * sp.tDef;
+        l.it = sp.dDepth <= 3 ? INTENT.line : INTENT.block;
         // (a linha de defesa não oscila: só quem joga à frente dela)
-        if (DEF_DEPTH[l.slot] > 3) d += K2.wanderDef * wx;
-        const wDef = l.slot === 'CB' && nCB === 2 ? CB_PAIR_WIDTH : DEF_WIDTH[l.slot];
+        if (sp.dDepth > 3) d += K2.wanderDef * wx;
+        const wDef = sp.cb && nCB === 2 ? CB_PAIR_WIDTH : sp.dWidth;
         yy = MID_Y + sy * 31 * wDef + (ball.y - MID_Y) * 0.36 + K2.wanderDef * wy;
       }
       l.tgt = { x: xOf(t.idx, clampN(d, 4, 101)), y: clampN(yy, 1.5, W - 1.5) };
@@ -323,41 +472,145 @@ export function simulateMatchV2(home: TeamSheet, away: TeamSheet, opts: MatchOpt
         const k = clampN((thD[i]! < 30 ? 0.85 : 0.6) * (1 - md / 22), 0.15, 0.85);
         const gx = px + Math.sign(goalX - px) * 1.4, gy = py + (MID_Y - py) * 0.08;
         mk.tgt = { x: mk.tgt.x + (gx - mk.tgt.x) * k, y: mk.tgt.y + (gy - mk.tgt.y) * k };
+        if (k >= 0.4) mk.it = INTENT.mark;
       }
       // pressão: os mais próximos vão na bola, conforme a pressão escolhida e a altura da bola
       const reach = 48 + 12 * (tac.pressing - 1);
-      if (depthOf(t.idx, ball.x) <= reach) {
-        // os dois mais próximos da bola (varredura simples: isto roda a cada ação)
-        let n0: Live | null = null, n1: Live | null = null, d0 = Infinity, d1 = Infinity;
-        for (const l of t.active) {
-          if (l.slot === 'GK') continue;
-          const dx = l.pos.x - ball.x, dy = l.pos.y - ball.y, dd = dx * dx + dy * dy;
-          if (dd < d0) { n1 = n0; d1 = d0; n0 = l; d0 = dd; } else if (dd < d1) { n1 = l; d1 = dd; }
-        }
+      // os três mais próximos da bola (varredura simples: isto roda a cada ação); quem tem função de pressão (fx.press) conta como
+      // mais perto e pressiona mais alto que o resto do time
+      let n0: Live | null = null, n1: Live | null = null, n2: Live | null = null, d0 = Infinity, d1 = Infinity, d2 = Infinity;
+      for (const l of t.active) {
+        if (l.slot === 'GK') continue;
+        const pf = l.role.fx.press ?? 1;
+        const dx = l.pos.x - ball.x, dy = l.pos.y - ball.y, dd = (dx * dx + dy * dy) / (pf * pf);
+        if (dd < d0) { n2 = n1; d2 = d1; n1 = n0; d1 = d0; n0 = l; d0 = dd; } else if (dd < d1) { n2 = n1; d2 = d1; n1 = l; d1 = dd; } else if (dd < d2) { n2 = l; d2 = dd; }
+      }
+      const pf0 = n0?.role.fx.press ?? 1;
+      if (n0 && depthOf(t.idx, ball.x) <= reach + K2.pressRoleReach * (pf0 - 1)) {
         // perto do próprio gol, o mais próximo fecha de verdade no portador (sempre); mais à frente, conforme a pressão escolhida
         const own = depthOf(t.idx, ball.x);
-        const k1 = own < 40 ? 0.88 : clampN(0.5 + 0.12 * (tac.pressing - 3), 0.2, 0.85);
+        const k1 = own < 40 ? 0.88 : clampN((0.5 + 0.12 * (tac.pressing - 3)) * pf0, 0.2, 0.9);
         const goal = { x: xOf(t.idx, 0), y: MID_Y };
         const toward = (l: Live, k: number) => {
           const gx = goal.x - ball.x, gy = goal.y - ball.y, gl = Math.sqrt(gx * gx + gy * gy) || 1;
           const spot = { x: ball.x + (gx / gl) * 1.2, y: ball.y + (gy / gl) * 1.2 };
           l.tgt = { x: l.tgt.x + (spot.x - l.tgt.x) * k, y: l.tgt.y + (spot.y - l.tgt.y) * k };
         };
-        if (n0) toward(n0, k1);
-        if (n1 && (tac.pressing >= 3 || own < 40)) toward(n1, own < 40 ? 0.45 : k1 * 0.45);
+        toward(n0, k1); n0.it = INTENT.press;
+        if (n1 && (tac.pressing >= 3 || own < 40)) { toward(n1, own < 40 ? 0.45 : k1 * 0.45); n1.it = INTENT.cover; }
+        // pressão 4–5 no campo do adversário: um terceiro sobe para fechar a saída curta (o bloco atrás fica com um a menos)
+        if (n2 && tac.pressing >= 4 && own >= 40) { toward(n2, K2.press3 * (tac.pressing - 3) * (n2.role.fx.press ?? 1)); n2.it = INTENT.cover; }
       }
+      // longe do lugar no bloco: volta correndo (recomposição)
+      for (const l of t.active) if (l.it !== INTENT.press && l.slot !== 'GK' && dist(l.pos, l.tgt) > K2.hurry) l.it = INTENT.recover;
     }
   }
-  /** move todos durante `dt` segundos em direção à forma calculada com a bola onde ela está agora */
-  const moveAll = (dt: number): void => {
-    motion += dt;
-    shape(T[poss], true); shape(T[1 - poss as Side], false);
-    for (const t of T) for (const l of t.active) {
-      if (l === holder) continue;
-      const dx = l.tgt.x - l.pos.x, dy = l.tgt.y - l.pos.y, d = Math.sqrt(dx * dx + dy * dy), step = q.speed(l) * dt;
-      if (d <= step) l.pos = { ...l.tgt }; else l.pos = { x: l.pos.x + (dx / d) * step, y: l.pos.y + (dy / d) * step };
+  /**
+   * Relógio contínuo: avança `dt` segundos em micro-passos de K2.sub. A cada passo a bola anda (voo ou condução), a forma dos dois
+   * times é recalculada com a bola onde ela está naquele instante e cada jogador anda até a sua velocidade em direção ao seu alvo
+   * (quem corre para a bola vai direto ao ponto de chegada). A análise mede o passo e, a cada segundo inteiro, sai um quadro do trajeto.
+   */
+  /** para onde quem está com a bola conduz enquanto decide: para frente, longe do adversário mais próximo e de volta ao meio perto da
+   * lateral; com espaço anda a `carryOpen`, apertado protege a `carryTight` (sem entrar na área: lá decide) */
+  const holdPlan = (l: Live): void => {
+    const side = sideOf(l), o = T[1 - side as Side];
+    if (hcFor !== l) { hcSince = gameSec; hcD0 = depthOf(side, l.pos.x); }
+    hcFor = l; hcAt = gameSec;
+    const nd = nearest(o, l.pos);
+    let dx = side === 0 ? 1 : -1, dy = (MID_Y - l.pos.y) / 34 * 0.3;
+    if (nd.l && nd.d < 12) { const k = ((12 - nd.d) / 12) * 1.4 / Math.max(0.5, nd.d); dx += (l.pos.x - nd.l.pos.x) * k; dy += (l.pos.y - nd.l.pos.y) * k; }
+    const n = Math.sqrt(dx * dx + dy * dy) || 1;
+    const gk = l.slot === 'GK';
+    hcV = gk ? 0.5 : K2.carryTight + (K2.carryOpen - K2.carryTight) * clampN((nd.d - 4) / 6, 0, 1);
+    // quem já conduz há mais de 6 s segura a bola (não atravessa o campo sozinho no tempo de decidir)
+    if (gameSec - hcSince > 6) hcV *= 0.3;
+    const to = { x: l.pos.x + (dx / n) * hcV * 3, y: l.pos.y + (dy / n) * hcV * 3 };
+    const dp = clampN(depthOf(side, to.x), 1, gk ? 14 : Math.min(L - 17, hcD0 + K2.carryFwd));
+    hcTo = { x: xOf(side, dp), y: clampN(to.y, 2, W - 2) };
+  };
+  const advance = (dt: number): void => {
+    let left = dt;
+    while (left > 1e-6) {
+      // (os passos terminam nos segundos inteiros do relógio: o quadro de movimento sai exatamente a cada segundo)
+      const s0 = secInTick + stepT, toWhole = Math.ceil(s0 + 1e-6) - s0;
+      const h = Math.min(K2.sub, left, toWhole);
+      left -= h;
+      stepT += h; gameSec += h;
+      if (mv) {
+        mv.t = Math.min(mv.dur, mv.t + h);
+        const k = mv.t / mv.dur;
+        ball = { x: mv.from.x + (mv.to.x - mv.from.x) * k, y: mv.from.y + (mv.to.y - mv.from.y) * k };
+      } else if (holder) {
+        // sem a bola em movimento, quem está com ela conduz enquanto decide
+        if (hcFor !== holder || gameSec - hcAt >= 1.5) holdPlan(holder);
+        const dx = hcTo.x - holder.pos.x, dy = hcTo.y - holder.pos.y, d = Math.sqrt(dx * dx + dy * dy), st = hcV * h;
+        holder.pos = d <= st ? { ...hcTo } : { x: holder.pos.x + (dx / d) * st, y: holder.pos.y + (dy / d) * st };
+        holder.vel = { x: d > 0.01 ? (dx / d) * Math.min(hcV, d / h) : 0, y: d > 0.01 ? (dy / d) * Math.min(hcV, d / h) : 0 };
+        ball = { ...holder.pos };
+      }
+      // a forma é refeita a cada segundo (e no início de cada lance): entre uma e outra, cada um segue para o mesmo alvo
+      if (gameSec - shapedAt >= 1 - 1e-6) reshape();
+      if (mv) { for (const r of mv.runners) r.tgt = mv.to; if (mv.goTo) for (const [l, g] of mv.goTo) l.tgt = g; }
+      for (const t of T) for (const l of t.active) {
+        if (l === holder) continue;
+        // quem corre para a bola (ou para o lugar da cobrança) dispara; quem pressiona o portador também, com pressão média ou alta (ou perto do
+        // próprio gol): com a pressão baixa ele só fecha, trotando; nos ajustes de posição, trota; longe do lugar, dispara também
+        const rush = (l.it === INTENT.press && (t.tac.pressing >= 3 || depthOf(t.idx, ball.x) < 40)) || (!!mv && (mv.runners.includes(l) || (!!mv.goTo && mv.goTo.some((g) => g[0] === l))));
+        const dx = l.tgt.x - l.pos.x, dy = l.tgt.y - l.pos.y, d = Math.sqrt(dx * dx + dy * dy);
+        const vmax = rush || d > K2.hurry ? l.spd : l.spd * (t.idx === poss ? K2.jog : K2.jogDef);
+        // velocidade desejada: em direção ao alvo, freando ao chegar; a mudança de velocidade é limitada pela aceleração
+        const want = Math.min(vmax, d / K2.arrive);
+        const wx = d > 1e-6 ? (dx / d) * want : 0, wy = d > 1e-6 ? (dy / d) * want : 0;
+        let ax = wx - l.vel.x, ay = wy - l.vel.y;
+        const am = Math.sqrt(ax * ax + ay * ay), lim = (rush ? K2.runAccel : K2.accel) * h;
+        if (am > lim) { ax *= lim / am; ay *= lim / am; }
+        let nvx = l.vel.x + ax, nvy = l.vel.y + ay;
+        let sx = (l.vel.x + nvx) * 0.5 * h, sy = (l.vel.y + nvy) * 0.5 * h;
+        // quem corre para a bola chega quando ela chega: se a aceleração não der, corre o que falta em linha reta (até a velocidade máxima)
+        if (rush && mv && mv.runners.includes(l) && d > 1e-6) {
+          // (o que conta é o quanto ele se aproxima: indo na direção contrária, embalado, não chega)
+          const need = d / (mv.dur - mv.t + h), got = (sx * dx + sy * dy) / d / h;
+          if (need > got) { const v = Math.min(need, l.spd * 1.15); sx = (dx / d) * v * h; sy = (dy / d) * v * h; nvx = (dx / d) * v; nvy = (dy / d) * v; }
+        }
+        l.vel = { x: nvx, y: nvy };
+        if (sx * sx + sy * sy >= d * d && (sx * dx + sy * dy) > 0) l.pos = { x: l.tgt.x, y: l.tgt.y };
+        else l.pos = { x: l.pos.x + sx, y: l.pos.y + sy };
+      }
+      if (holder && mv) holder.pos = { ...ball };
+      sampleAll(h);
+      if (Math.floor(secInTick + stepT + 1e-9) > Math.floor(s0 + 1e-9)) frame('move');
     }
-    if (holder) holder.pos = { ...ball };
+  };
+  /** a bola vai do ponto atual até `to` em `dur` segundos (fora a condução, quem estava com ela a solta); grava o quadro do lance na
+   * saída e anda o relógio até a chegada */
+  const launch = (to: P, dur: number, state: Motion['state'], kind: TrackKind, runners: Array<Live | null> = [], target: Live | null = null, goTo?: Array<[Live, P]>, peak = 0): void => {
+    mv = { from: { ...ball }, to: { ...to }, dur: Math.max(0.1, dur), t: 0, state, runners: runners.filter((r): r is Live => !!r), target, goTo, peak };
+    // o quadro da saída ainda mostra quem chutou ou passou
+    frame(kind);
+    if (state !== 0) holder = null;
+    shapedAt = -99;
+    advance(mv.dur);
+    ball = { ...to }; mv = null;
+  };
+  /** tempo de voo de um passe de `d` metros */
+  const flyT = (d: number) => K2.flyMin + d / K2.ballV;
+  /** tempo para `l` chegar a `p` correndo */
+  const runT = (l: Live | null, p: P): number => {
+    if (!l) return 0;
+    const d = dist(l.pos, p), v = q.speed(l);
+    if (d < 1e-6) return 0;
+    const along = Math.max(0, (l.vel.x * (p.x - l.pos.x) + l.vel.y * (p.y - l.pos.y)) / d);
+    // (até chegar à velocidade máxima perde metade do tempo de aceleração)
+    return d / v + (0.5 * Math.max(0, v - along)) / K2.runAccel;
+  };
+  /** onde `r` recebe um passe que voa `t` segundos: vem ao encontro da bola pelo caminho em que já ia (até 60% do que correria) */
+  const meetAt = (r: Live, t: number): P => {
+    const dx = r.tgt.x - r.pos.x, dy = r.tgt.y - r.pos.y, d = Math.sqrt(dx * dx + dy * dy);
+    // quanto ele corre em t segundos partindo da velocidade que já tem nessa direção (aceleração limitada)
+    const v = q.speed(r), v0 = d > 0.01 ? clampN((r.vel.x * dx + r.vel.y * dy) / d, 0, v) : 0, ta = (v - v0) / K2.runAccel;
+    const reach = t <= ta ? v0 * t + 0.5 * K2.runAccel * t * t : v * t - 0.5 * (v - v0) * ta;
+    const go = Math.min(d, reach * 0.6);
+    return d > 0.01 ? onPitch({ x: r.pos.x + (dx / d) * go, y: r.pos.y + (dy / d) * go }) : { ...r.pos };
   };
   /** defensores de `def` entre o ponto e o gol que ele defende (até 14 m à frente, abrindo para os lados): fecham o caminho */
   const cover = (def: TeamState, p: P): number => {
@@ -382,39 +635,64 @@ export function simulateMatchV2(home: TeamSheet, away: TeamSheet, opts: MatchOpt
   let tbuf = new Uint8Array(tracking ? 120_000 : 0), tlen = 0, tframes = 0;
   const trackIds: [string[], string[]] = [T[0].all.map((l) => l.p.id), T[1].all.map((l) => l.p.id)];
   const half = (v: number, max: number) => Math.max(0, Math.min(max, Math.round(v * 2)));
+  const FSIZE = TRACK_HEAD2 + 3 * 2 * TRACK_SLOTS;
   const frame = (kind: TrackKind): void => {
     if (!tracking) return;
-    const size = TRACK_HEAD + 4 * TRACK_SLOTS;
-    if (tlen + size > tbuf.length) { const nb = new Uint8Array(tbuf.length * 2); nb.set(tbuf); tbuf = nb; }
-    if (lastStampTick !== tickNo) { lastStampTick = tickNo; lastStamp = 0; }
-    const stamp = Math.max(lastStamp, Math.min(63, secInTick + motion));
+    if (tlen + FSIZE > tbuf.length) { const nb = new Uint8Array(tbuf.length * 2); nb.set(tbuf); tbuf = nb; }
+    // o lance que passa do fim do minuto continua no minuto seguinte (é a sobra que ele já desconta)
+    let sec = secInTick + stepT, tk = tickNo;
+    while (sec >= 60) { sec -= 60; tk++; }
+    if (lastStampTick !== tk) { lastStampTick = tk; lastStamp = 0; }
+    const stamp = Math.max(lastStamp, Math.min(655, sec));
     lastStamp = stamp;
     const b = tbuf, o = tlen;
-    b[o] = tickNo >> 8; b[o + 1] = tickNo & 255; b[o + 2] = Math.min(255, Math.round(stamp * 4)); b[o + 3] = TRACK_KIND.indexOf(kind);
-    b[o + 4] = holder ? poss : 2; b[o + 5] = holder ? holder.ti : 255; b[o + 6] = half(ball.x, 210); b[o + 7] = half(ball.y, 136);
-    b.fill(255, o + TRACK_HEAD, o + size);
+    const cs = Math.round(stamp * 100);
+    b[o] = tk >> 8; b[o + 1] = tk & 255; b[o + 2] = cs >> 8; b[o + 3] = cs & 255; b[o + 4] = TRACK_KIND.indexOf(kind);
+    b[o + 5] = holder || mv?.state === 1 ? poss : 2; b[o + 6] = holder ? holder.ti : 255; b[o + 7] = half(ball.x, 210); b[o + 8] = half(ball.y, 136);
+    b[o + 9] = mv ? mv.state : holder ? 0 : restart ? 4 : 3;
+    b[o + 10] = mv?.target && mv.target.ti < TRACK_SLOTS ? mv.target.ti : 255;
+    b[o + 11] = mv ? half(mv.to.x, 210) : 255; b[o + 12] = mv ? half(mv.to.y, 136) : 255;
+    // bola alta: altura máxima (× 8) e o progresso do voo (0–250), para a tela desenhar a parábola
+    b[o + 13] = mv && mv.peak > 0 ? Math.min(255, Math.round(mv.peak * 8)) : 0;
+    b[o + 14] = mv && mv.peak > 0 ? Math.round((mv.t / mv.dur) * 250) : 255;
+    b.fill(255, o + TRACK_HEAD2, o + FSIZE);
     for (const t of T) for (const l of t.active) {
       if (l.ti >= TRACK_SLOTS) continue;
-      const k = o + TRACK_HEAD + (t.idx * TRACK_SLOTS + l.ti) * 2;
+      const k = o + TRACK_HEAD2 + (t.idx * TRACK_SLOTS + l.ti) * 3;
       b[k] = half(l.pos.x, 210); b[k + 1] = half(l.pos.y, 136);
+      b[k + 2] = l === holder ? INTENT.ball : mv && mv.runners.includes(l) ? INTENT.chase : l.it;
     }
-    tlen += size; tframes++;
+    tlen += FSIZE; tframes++;
+  };
+  /** descarta os quadros gravados para depois do fim do período (a sobra do último lance não passa para o próximo tempo) */
+  const dropFramesFrom = (tk: number): void => {
+    while (tframes > 0 && ((tbuf[tlen - FSIZE]! << 8) | tbuf[tlen - FSIZE + 1]!) >= tk) { tlen -= FSIZE; tframes--; }
+    lastStampTick = -1;
   };
 
   // ---------- análise pós-jogo (só observa) ----------
   const an = opts.detail ? createAnalysis() : null;
+  const samplePs: Array<{ id: string; pos: P }> = [];
   const sampleAll = (dt: number): void => {
     if (!an) return;
-    const ps: Array<{ id: string; pos: P }> = [];
-    for (const t of T) for (const l of t.active) ps.push({ id: l.p.id, pos: l.pos });
-    an.sample(dt, tickNo, ps, holder ? poss : null, ball);
+    samplePs.length = 0;
+    for (const t of T) for (const l of t.active) samplePs.push({ id: l.p.id, pos: l.pos });
+    // passe no ar: a posse continua com quem passou
+    an.sample(dt, tickNo, samplePs, holder || mv?.state === 1 ? poss : null, ball);
   };
   const longPass = (d: number) => (d > 30 ? PASS_LONG : 0);
 
   // ---------- posse ----------
   const giveBall = (l: Live, at: P, regain: boolean): void => {
     const side = sideOf(l);
-    if (side !== poss || regain) { regainAt = gameSec; regainDepth = depthOf(side, at.x); possActions = 0; lastPass = null; }
+    if (side !== poss || regain) {
+      regainAt = gameSec; regainDepth = depthOf(side, at.x); possActions = 0; lastPass = null;
+      // quem perdeu a bola com muita gente à frente dela fica exposto ao contra-ataque (risco de atacar com muitos)
+      const lose = T[1 - side as Side], bd0 = depthOf(lose.idx, at.x);
+      let ahead = 0;
+      for (const o of lose.active) if (o.slot !== 'GK' && depthOf(lose.idx, o.pos.x) > bd0) ahead++;
+      caught = Math.max(0, ahead - K2.expoN);
+    }
     poss = side; holder = l; ball = onPitch(at); l.pos = { ...ball };
   };
   const setRestart = (r: Restart): void => { restart = r; holder = null; lastPass = null; };
@@ -450,8 +728,9 @@ export function simulateMatchV2(home: TeamSheet, away: TeamSheet, opts: MatchOpt
     t.bench = t.bench.filter((b) => b.id !== inP.id);
     t.subsUsed++;
     const f0 = startFatigue(inP.condition);
-    const live = { p: inP, slot, x: out.x, y: out.y, pos: { ...out.pos }, tgt: { ...out.tgt }, fatigue: f0, f0, yellow: 0, out: false, rep: newReport(inP, t.idx, slot, false, m), m: 1, ti: t.all.length } as Live;
+    const live = { p: inP, slot, x: out.x, y: out.y, pos: { ...out.pos }, tgt: { ...out.tgt }, fatigue: f0, f0, yellow: 0, out: false, rep: newReport(inP, t.idx, slot, false, m), m: 1, spd: 6, ti: t.all.length, vel: { x: 0, y: 0 }, it: INTENT.hold } as Live;
     setRole(live, roleId);
+    live.spd = q.speed(live);
     t.active.push(live); t.all.push(live); trackIds[t.idx].push(inP.id);
     if (wasHolder && restart?.kind === 'freekick' && restart.team !== t.idx) restart = null; // troca com a bola parada: não vira falta
     if (wasHolder && !restart) giveBall(live, ball, false);
@@ -504,7 +783,7 @@ export function simulateMatchV2(home: TeamSheet, away: TeamSheet, opts: MatchOpt
     emit('goal', att.idx, { player: shooter.p.id, player2: passer?.p.id, chance, outcome: 'goal', xg: Math.round(xg * 100) / 100, ...at(where) });
     ball = { ...oppGoal(att.idx) }; holder = null;
     frame('goal');
-    setRestart({ kind: 'kickoff', team: def.idx, at: { x: L / 2, y: MID_Y } });
+    setRestart({ kind: 'kickoff', team: def.idx, at: { x: L / 2, y: MID_Y }, afterGoal: true });
   };
   /**
    * Chute de `shooter` do ponto `from`. O xG é o da posição (cabeceio pesa menos), reduzido pela pressão de quem está no caminho; a
@@ -524,13 +803,14 @@ export function simulateMatchV2(home: TeamSheet, away: TeamSheet, opts: MatchOpt
     // proteção da área: o time na defensiva fica do lado do gol e se joga na frente da bola; na ofensiva, chega atrasado
     // (quem goleia por 3+ relaxa atrás também: a vantagem já está garantida)
     const defLead = def.goals - att.goals;
-    const org = chance === 'penalty' ? 1 : (1 + K2.mtOrg * ment(def) + K2.riskOrg * def.fx.risk) * (defLead >= 3 ? 1 + K2.leadRelax * (defLead - 2) : 1);
+    const org = chance === 'penalty' ? 1 : (1 + (ment(def) > 0 ? K2.mtOrgUp : K2.mtOrg) * ment(def) + K2.riskOrg * def.fx.risk + (def.tac.defensiveLine > 3 ? K2.lineOrg : K2.lineOrgDown) * (def.tac.defensiveLine - 3)) * (defLead >= 3 ? 1 + K2.leadRelax * (defLead - 2) : 1)
+      * (counterOn() ? 1 + K2.expo * caught : 1);
     const xg = clampN(base * (chance === 'penalty' ? 1 : pressF) * org * (conditions.weather === 'rain' ? 0.95 : 1), 0.01, 0.85);
     const longShot = !header && dist(from, goal) > 22;
     const skill = clampN((header ? q.head(shooter) : longShot || chance === 'freekick' ? q.long(shooter) : q.finish(shooter)), 0.1, 1.1);
     const gkSkill = gk ? clampN(q.gk(gk), 0.12, 1.1) : 0.12;
     const gkMod = clampN(Math.pow(0.685 / gkSkill, 0.9), 0.72, K2.gkModMax);
-    const finishMod = 0.55 + 0.9 * skill;
+    const finishMod = K2.finBase + 0.9 * skill;
     const pBlock = chance === 'penalty' ? 0 : clampN(0.05 + 0.22 * lane, 0.03, 0.5);
     const pOff = chance === 'penalty' ? clampN(0.12 - 0.1 * (skill - 0.5), 0.05, 0.2) : clampN(0.54 - 0.3 * (skill - 0.5) + 0.006 * (dist(from, goal) - 14), 0.32, 0.78);
     const g = clampN((xg * finishMod * gkMod) / ((1 - pBlock) * (1 - pOff)), 0.01, 0.97);
@@ -542,20 +822,34 @@ export function simulateMatchV2(home: TeamSheet, away: TeamSheet, opts: MatchOpt
     if (rng.next() < pBlock) { outcome = 'blocked'; att.stats.shotsBlocked++; }
     else if (rng.next() < pOff) outcome = rng.chance(0.07) ? 'post' : 'off_target';
     else { att.stats.shotsOnTarget++; shooter.rep.shotsOnTarget++; outcome = rng.next() < g ? 'goal' : 'saved'; }
+    // a bola voa até onde o chute termina: dentro do gol, nas mãos do goleiro, no defensor que bloqueia ou pela linha de fundo
+    ball = { ...from }; holder = shooter;
+    const gy = MID_Y + (rng.next() - 0.5) * 14;
+    let dest: P;
+    if (outcome === 'goal') dest = { x: goal.x, y: clampN(gy, MID_Y - 3.3, MID_Y + 3.3) };
+    else if (outcome === 'saved') dest = gk ? { ...gk.pos } : { x: goal.x, y: MID_Y };
+    else if (outcome === 'blocked') {
+      let bl: Live | null = null, bd = Infinity;
+      for (const o of def.active) { if (o.slot === 'GK') continue; const sg = segDist(o.pos, from, goal); if (sg.t > 0.05 && sg.t < 0.98 && sg.d < bd) { bd = sg.d; bl = o; } }
+      dest = bl ? { ...bl.pos } : { x: from.x + (goal.x - from.x) * 0.3, y: from.y + (goal.y - from.y) * 0.3 };
+    } else if (outcome === 'post') dest = { x: goal.x, y: MID_Y + (gy < MID_Y ? -3.66 : 3.66) };
+    else dest = { x: goal.x, y: MID_Y + (gy < MID_Y ? -1 : 1) * (4.2 + Math.abs(gy - MID_Y) * 0.9) };
+    // (por cima do gol: a bola sobe; no alvo, meia altura; bloqueado, rasteiro)
+    launch(dest, 0.12 + dist(from, dest) / 28, 2, 'shot', [], null, undefined, outcome === 'off_target' ? 2.6 : outcome === 'blocked' ? 0 : 1.2);
     if (outcome === 'goal') { registerGoal(att, shooter, passer && passer !== shooter && rng.chance(0.92) ? passer : null, chance, xg, from); return xg; }
     if (outcome === 'saved' && gk) { gk.rep.saves++; def.stats.saves++; }
     emit('shot', att.idx, { player: shooter.p.id, player2: outcome === 'saved' ? gk?.p.id : undefined, chance, outcome, xg: Math.round(xg * 100) / 100, ...at(from) });
     // continuação: escanteio, rebote ou tiro de meta
-    ball = { x: xOf(att.idx, L - 2), y: MID_Y + (rng.next() - 0.5) * 14 };
-    holder = null;
-    frame(outcome === 'saved' ? 'save' : 'shot');
+    if (outcome === 'saved') frame('save');
     const pCorner = outcome === 'saved' ? 0.3 : outcome === 'blocked' ? 0.38 : outcome === 'post' ? 0.2 : 0;
-    if (rng.chance(pCorner)) { setRestart({ kind: 'corner', team: att.idx, at: { x: xOf(att.idx, L - 0.5), y: rng.chance(0.5) ? 0.5 : W - 0.5 } }); return xg; }
-    if (outcome === 'off_target' || outcome === 'post') { setRestart({ kind: 'goalkick', team: def.idx, at: { x: xOf(def.idx, 5.5), y: MID_Y } }); return xg; }
-    // rebote: quem estiver mais perto da bola (defesa tem vantagem)
+    if (rng.chance(pCorner)) { frame('out'); setRestart({ kind: 'corner', team: att.idx, at: { x: xOf(att.idx, L - 0.5), y: rng.chance(0.5) ? 0.5 : W - 0.5 } }); return xg; }
+    if (outcome === 'off_target' || outcome === 'post') { frame('out'); setRestart({ kind: 'goalkick', team: def.idx, at: { x: xOf(def.idx, 5.5), y: MID_Y } }); return xg; }
+    // rebote: quem estiver mais perto da bola (defesa tem vantagem); os dois mais próximos correm para ela
     const loose = { x: xOf(att.idx, L - 10 - rng.next() * 8), y: MID_Y + (rng.next() - 0.5) * 24 };
     const nd = nearest(def, loose), na = nearest(att, loose, shooter);
     const attWins = na.l && (!nd.l || rng.next() < 0.32 * (nd.d + 1) / (na.d + nd.d + 2));
+    const win = attWins && na.l ? na.l : nd.l;
+    launch(loose, Math.max(0.4 + dist(ball, loose) / 14, Math.min(2.5, runT(win, loose))), 3, 'rebound', [na.l, nd.l], null, undefined, 1.5);
     if (attWins && na.l) giveBall(na.l, loose, false); else if (nd.l) { an?.recovery(nd.l.p.id, loose); giveBall(nd.l, loose, true); }
     return xg;
   };
@@ -604,12 +898,15 @@ export function simulateMatchV2(home: TeamSheet, away: TeamSheet, opts: MatchOpt
       const l = (na.d <= nd.d ? na.l : nd.l) ?? na.l ?? nd.l;
       if (!l) return 5;
       if (an && sideOf(l) !== poss) an.recovery(l.p.id, ball);
+      const tt = runT(l, ball);
+      if (tt > 0.3) launch({ ...ball }, Math.min(5, tt), 3, 'move', [l]);
       giveBall(l, ball, sideOf(l) !== poss);
       return 1.5;
     }
     possActions++;
     an?.touch(c.p.id);
-    shape(att, true); shape(def, false);
+    // (a forma de agora: se o relógio acabou de refazê-la, vale a mesma)
+    if (gameSec - shapedAt > 0.5) reshape();
     const cd = depthOf(att.idx, c.pos.x);
     const tac = att.tac, dtac = def.tac;
 
@@ -618,7 +915,7 @@ export function simulateMatchV2(home: TeamSheet, away: TeamSheet, opts: MatchOpt
     if (nOpp.l && nOpp.d < 3 && c.slot !== 'GK') {
       // dentro da própria área o defensor evita o bote (pênalti): fecha o espaço e espera
       const ownBox = inBox(att.idx, c.pos);
-      const pTry = clampN(K2.tackleTry * (1 + 0.12 * (dtac.pressing - 3)) * (3 - nOpp.d) / 3 * (nOpp.l.role.fx.tackle ?? 1) * (ownBox ? 0.75 : 1) * (nOpp.l.yellow > 0 ? 0.45 : 1), 0, 0.9);
+      const pTry = clampN(K2.tackleTry * (1 + K2.pressTry * (dtac.pressing - 3)) * (3 - nOpp.d) / 3 * (nOpp.l.role.fx.tackle ?? 1) * (ownBox ? K2.boxTry : 1) * (nOpp.l.yellow > 0 ? 0.45 : 1), 0, 0.9);
       if (rng.next() < pTry) {
         const d = nOpp.l;
         const aggr = a20(d.p.attributes.mental.aggression), tk = a20(d.p.attributes.technical.tackling);
@@ -628,21 +925,25 @@ export function simulateMatchV2(home: TeamSheet, away: TeamSheet, opts: MatchOpt
         if (won) {
           d.rep.tackles++; def.stats.tackles++;
           if (an) { an.def(d.p.id, 'tackle', c.pos); an.duel(d.p.id, c.p.id); an.lost(c.p.id); }
-          giveBall(d, c.pos, true);
-          frame('tackle');
+          // quem desarma chega na bola (está a menos de 3 m) e sai com ela
+          launch({ ...c.pos }, 0.4, 0, 'tackle', [d]);
+          giveBall(d, ball, true);
           return 1.2;
         }
         // driblou: quem tentou fica para trás
         if (an) { an.dribble(c.p.id, true); an.duel(c.p.id, d.p.id); }
-        d.pos = { x: d.pos.x + (att.idx === 0 ? -2.5 : 2.5), y: d.pos.y };
+        // (ele fica para trás correndo, não aos saltos: o lance gasta o tempo do drible)
+        launch({ ...c.pos }, 0.35, 0, 'dribble', [], null, [[d, onPitch({ x: d.pos.x + (att.idx === 0 ? -4 : 4), y: d.pos.y })]]);
       }
     }
 
     // ---- opções
     const press = clampN((2.6 - nOpp.d) / 2.6, 0, 1);
     const lossCost = K2.loss * (0.5 + Math.pow(1 - cd / L, 2));
-    const prog = K2.prog * (1 + 0.15 * (tac.tempo - 3)) * (1 + K2.mtProg * ment(att)) * ease(att);
-    const accAdj = (tac.buildUp === 'short' ? 0.015 : tac.buildUp === 'long' ? -0.03 : 0) + 0.004 * att.fx.build - 0.012 * (dtac.pressing - 3)
+    const prog = K2.prog * (1 + 0.15 * (tac.tempo - 3)) * (1 + K2.mtProg * ment(att)) * ease(att) * (counterOn() ? 1 + K2.expoProg * caught : 1);
+    // (a pressão tira precisão só de quem está sendo pressionado de perto: até a v0.12 valia para todo passe, em qualquer lugar do campo,
+    // e a pressão 5 virava vantagem sem custo)
+    const accAdj = (tac.buildUp === 'short' ? 0.015 : tac.buildUp === 'long' ? -0.03 : 0) + 0.004 * att.fx.build - K2.pressAcc * (dtac.pressing - 3) * press
       - (conditions.weather === 'rain' ? 0.02 : 0) - (conditions.pitch === 'poor' ? 0.02 : 0);
     const passQ = q.pass(c);
     // leitura de jogo de cada defensor (usada em todas as linhas de passe desta decisão)
@@ -651,6 +952,10 @@ export function simulateMatchV2(home: TeamSheet, away: TeamSheet, opts: MatchOpt
     for (let j = 0; j < nD; j++) readOf[j] = 0.65 + 0.4 * q.read(dA[j]!);
     const opts2: Option[] = [];
     const tc = threat(att.idx, c.pos);
+    // qualidade com a bola de cada companheiro (passe, drible, cruzamento) e a média do time: o passe procura os melhores
+    let qSum = 0, qN = 0;
+    for (const r of att.active) if (r.slot !== 'GK') { qSum += qBall(r); qN++; }
+    const qMean = qN ? qSum / qN : 0;
     // paciência: o passe seguro para trás vale mais quando não há linha boa para frente
     const backIdx: number[] = [];
     let fwdOpen = 0;
@@ -680,13 +985,13 @@ export function simulateMatchV2(home: TeamSheet, away: TeamSheet, opts: MatchOpt
       const lenPen = 0.0018 * d + K2.longPen * Math.max(0, d - 25);
       const fwd0 = depthOf(att.idx, r.pos.x) - cd;
       if (fwd0 < 0) lane *= K2.backLane;
-      let pOK = (1 - lenPen) * (K2.passBase + K2.passSkill * passQ) * (1 - K2.laneW * lane) * (0.9 + 0.1 * open) * clampN(recv, 0.2, 1) * (1 - 0.1 * press) + accAdj;
+      let pOK = (1 - lenPen) * (K2.passBase + K2.passSkill * passQ) * (1 - K2.laneW * lane) * (0.9 + 0.1 * open) * clampN(recv, 0.2, 1) * (1 - (0.1 + K2.pressNear * (dtac.pressing - 3)) * press) + accAdj;
       if (fwd0 <= 0.02 * L && open > 0.5) pOK = 1 - (1 - pOK) * K2.backSafe;
       pOK = clampN(pOK, 0.03, 0.985);
       const fwd = (depthOf(att.idx, r.pos.x) - cd) / L;
       // valor de receber ali: a ameaça da posição, menor se quem recebe estiver marcado (não chutaria livre)
       // (perto da área, quem tem função finalizadora vale mais como alvo)
-      let u = pOK * (K2.val * threat(att.idx, r.pos) * (rd > 70 ? (0.45 + 0.55 * open) * (r.role.fx.shoot ?? 1) : 1) + prog * fwd * (fwd < 0 ? K2.back : 1) + K2.keep) - (1 - pOK) * lossCost;
+      let u = pOK * (K2.val * threat(att.idx, r.pos) * (rd > 70 ? (0.45 + 0.55 * open) * Math.pow(r.role.fx.shoot ?? 1, K2.fxExp) : 1) + prog * fwd * (fwd < 0 ? K2.back : 1) + K2.keep) - (1 - pOK) * lossCost;
       // girar a bola: sob pressão, o passe seguro para trás (ou para o lado) a um companheiro livre vale a posse
       if (fwd <= 0.02 && cd < K2.recZone) backIdx.push(opts2.length, open * pOK);
       else if (fwd > 0.05 && open > 0.5 && pOK > fwdOpen) fwdOpen = pOK;
@@ -694,6 +999,9 @@ export function simulateMatchV2(home: TeamSheet, away: TeamSheet, opts: MatchOpt
       if (tac.buildUp === 'short') u += d < 18 ? 0.007 : d > 24 ? -0.012 * (d - 24) / 4 : 0;
       if (tac.buildUp === 'long') u += d > 24 && fwd > 0.08 ? 0.02 : d < 15 ? -0.006 : 0;
       u += 0.003 * ((r.role.fx.pass ?? 1) - 1) + 0.002 * ((c.role.fx.pass ?? 1) - 1);
+      if (r.slot !== 'GK') u += K2.recvQ * (qBall(r) - qMean) / 0.1;
+      // jogo longo da função (fx.long: lançador, construtores): prefere o lançamento para a frente
+      if (d > 24 && fwd > 0.05) u += K2.longFx * ((c.role.fx.long ?? 1) - 1);
       opts2.push({ kind: 'pass', u, to: r, pOK });
     }
     if (backIdx.length) {
@@ -729,7 +1037,7 @@ export function simulateMatchV2(home: TeamSheet, away: TeamSheet, opts: MatchOpt
           const tRun = dist(r.pos, target) / q.speed(r);
           let tDef = Infinity;
           for (const o of def.active) {
-            const t = o.slot === 'GK' ? dist(o.pos, target) / 6.5 + 0.35 * (1 - (o.role.fx.sweep ?? 0)) : dist(o.pos, target) / q.speed(o) + 0.3 * (1.2 - q.read(o));
+            const t = o.slot === 'GK' ? dist(o.pos, target) / 6.5 + 0.35 * (1 - (o.role.fx.sweep ?? 0)) : dist(o.pos, target) / q.speed(o) + 0.3 * (1.2 - q.read(o)) + K2.lineTurn * (def.tac.defensiveLine - 3);
             if (t < tDef) tDef = t;
           }
           const race = 1 / (1 + Math.exp(-1.8 * (tDef - tRun - K2.thruLag)));
@@ -770,7 +1078,7 @@ export function simulateMatchV2(home: TeamSheet, away: TeamSheet, opts: MatchOpt
     if (c.slot !== 'GK' && cd > 66 && goalAngle(att.idx, c.pos) > 0.08) {
       const longShot = goalD > 22;
       const xg0 = xgAt(att.idx, c.pos, false) * (1 - 0.35 * press);
-      const fxs = Math.pow(longShot ? c.role.fx.long ?? 1 : c.role.fx.shoot ?? 1, 1.5);
+      const fxs = Math.pow(longShot ? c.role.fx.long ?? 1 : c.role.fx.shoot ?? 1, K2.fxExp);
       const urgency = clock.minute >= 75 && att.goals < def.goals ? 1.15 : 1;
       const mt = ment(att);
       const u = K2.shot * xg0 * fxs * (longShot ? 0.25 + 0.6 * a20(c.p.attributes.technical.longShots) : 1) * (1 + K2.mtShot * mt) * urgency * ease(att) - K2.shotCost;
@@ -786,7 +1094,7 @@ export function simulateMatchV2(home: TeamSheet, away: TeamSheet, opts: MatchOpt
         const acc = clampN(0.38 + 0.45 * q.cross(c), 0.2, 0.85);
         const pOK = acc * win;
         const xh = xgAt(att.idx, r.pos, true);
-        const u = pOK * K2.shot * xh * 1.15 * (c.role.fx.cross ?? 1) * (r.role.fx.head ?? 1) * (1 + 0.06 * (tac.width - 3)) - (1 - pOK) * lossCost * 0.6 - K2.shotCost * 0.5;
+        const u = pOK * K2.shot * xh * K2.cross * Math.pow((c.role.fx.cross ?? 1) * (r.role.fx.head ?? 1), K2.fxExp) * (1 + 0.06 * (tac.width - 3)) - (1 - pOK) * lossCost * 0.6 - K2.shotCost * 0.5;
         if (!best || u > best.u) best = { kind: 'cross', u, to: r, pOK, header: true };
       }
       if (best) opts2.push(best);
@@ -820,25 +1128,31 @@ export function simulateMatchV2(home: TeamSheet, away: TeamSheet, opts: MatchOpt
           att.stats.offsides++;
           emit('offside', att.idx, { player: r.p.id, ...at(r.pos) });
           if (an) { an.pass(c.p.id, from, r.pos, longPass(d)); an.lost(c.p.id); }
-          ball = { ...r.pos }; holder = null; frame('out');
-          setRestart({ kind: 'freekick', team: def.idx, at: { ...r.pos } });
+          const offAt = { ...r.pos };
+          launch(offAt, flyT(d), 1, 'pass', [], r, undefined, loftOf(d));
+          frame('out');
+          setRestart({ kind: 'freekick', team: def.idx, at: offAt });
           return 2 + d / 15;
         }
       }
       if (rng.next() < o.pOK) {
         c.rep.passesCompleted++; att.stats.passesCompleted++;
         lastPass = { from: c, to: r, cross: false };
-        an?.pass(c.p.id, from, r.pos, PASS_OK | longPass(d));
-        holder = r; ball = { ...r.pos };
-        moveAll(0.6 + d / 15);
-        frame('pass');
-        return K2.passT + d / 14;
+        // a bola voa até onde quem recebe vai estar (ele vem ao encontro dela)
+        const rp = meetAt(r, flyT(d)), ft = flyT(dist(from, rp));
+        an?.pass(c.p.id, from, rp, PASS_OK | longPass(d));
+        launch(rp, ft, 1, 'pass', [r], r, undefined, loftOf(d));
+        holder = r; r.pos = { ...ball }; r.vel = { x: 0, y: 0 };
+        frame('receive');
+        return K2.passT * dwellAt(depthOf(att.idx, rp.x)) + d / 14;
       }
       // passe errado: interceptado no caminho ou para fora
       const wide = r.pos.y < 4 || r.pos.y > W - 4;
       if (wide || (d > 30 && rng.chance(0.3))) {
-        ball = onPitch({ x: r.pos.x, y: r.pos.y < MID_Y ? 0.5 : W - 0.5 }); holder = null; frame('out');
-        if (an) { an.pass(c.p.id, from, ball, longPass(d)); an.lost(c.p.id); }
+        const outAt = onPitch({ x: r.pos.x, y: r.pos.y < MID_Y ? 0.5 : W - 0.5 });
+        if (an) { an.pass(c.p.id, from, outAt, longPass(d)); an.lost(c.p.id); }
+        launch(outAt, flyT(dist(from, outAt)), 1, 'pass', [], r, undefined, loftOf(d));
+        frame('out');
         if (depthOf(att.idx, ball.x) > L - 1.5) setRestart({ kind: 'goalkick', team: def.idx, at: { x: xOf(def.idx, 5.5), y: MID_Y } });
         else setRestart({ kind: 'throw', team: def.idx, at: { ...ball } });
         return 1 + d / 15;
@@ -846,12 +1160,15 @@ export function simulateMatchV2(home: TeamSheet, away: TeamSheet, opts: MatchOpt
       let best: Live | null = null, bt = -1, bp: P = r.pos, bd = Infinity;
       for (const x of def.active) {
         const s = segDist(x.pos, from, r.pos);
-        const v = Math.exp(-(s.d * s.d) / 4) * (0.6 + 0.4 * q.read(x)) + (s.t > 0.9 ? 0.2 : 0);
+        // (perto do fim da linha, quem está por ali chega na bola antes de quem recebe; longe dela, não)
+        const v = Math.exp(-(s.d * s.d) / 4) * (0.6 + 0.4 * q.read(x)) + (s.t > 0.9 && s.d < 6 ? 0.2 : 0);
         if (v > bt) { bt = v; best = x; bd = s.d; bp = { x: from.x + (r.pos.x - from.x) * s.t, y: from.y + (r.pos.y - from.y) * s.t }; }
       }
       if (an) { an.pass(c.p.id, from, bp, longPass(d)); an.lost(c.p.id); }
+      // a bola voa até o ponto do corte; quem corta vai até ela
+      const ft = flyT(dist(from, bp));
+      launch(bp, Math.max(ft, Math.min(ft + 4, runT(best, bp))), 1, 'pass', [best], r, undefined, loftOf(d) * dist(from, bp) / Math.max(1, d));
       if (best) { credit(def, best, bd < K2.credR ? 'interception' : 'recovery', bp); giveBall(best, bp, true); }
-      moveAll(0.5 + d / 18);
       frame('interception');
       return 0.5 + d / 18 + 0.5;
     }
@@ -864,43 +1181,48 @@ export function simulateMatchV2(home: TeamSheet, away: TeamSheet, opts: MatchOpt
         att.stats.offsides++;
         emit('offside', att.idx, { player: r.p.id, ...at(r.pos) });
         if (an) { an.pass(c.p.id, from, tg, longPass(d)); an.lost(c.p.id); }
-        ball = { ...r.pos }; holder = null; frame('out');
-        setRestart({ kind: 'freekick', team: def.idx, at: { ...r.pos } });
+        const offAt = { ...r.pos };
+        launch(tg, flyT(d), 1, 'pass', [r], r, undefined, loftOf(d) * 0.7);
+        frame('out');
+        setRestart({ kind: 'freekick', team: def.idx, at: offAt });
         return 2 + d / 15;
       }
-      const t = dist(r.pos, tg) / q.speed(r);
+      const t = runT(r, tg);
       if (rng.next() < (o.acc ?? 1)) {
         if (rng.next() < (o.race ?? 1)) {
           c.rep.passesCompleted++; att.stats.passesCompleted++;
           lastPass = { from: c, to: r, cross: false };
           an?.pass(c.p.id, from, tg, PASS_OK | longPass(d));
-          r.pos = { ...tg }; holder = r; ball = { ...tg };
-          moveAll(t * 0.45);
-          frame('pass');
+          // a bola cai no espaço quando quem corre chega lá
+          launch(tg, Math.max(t, flyT(d)), 1, 'pass', [r], r, undefined, loftOf(d) * 0.7);
+          holder = r; r.pos = { ...tg };
+          frame('receive');
           return 1.2 + t;
         }
         // perdeu a corrida: o defensor (ou o goleiro que sai) chega antes
         let w: Live | null = null, wt = Infinity;
         for (const x of def.active) { const tt = dist(x.pos, tg) / (x.slot === 'GK' ? 6.5 : q.speed(x)); if (tt < wt) { wt = tt; w = x; } }
-        ball = { ...tg };
         if (an) { an.pass(c.p.id, from, tg, longPass(d)); an.lost(c.p.id); if (w) { if (w.slot !== 'GK') an.def(w.p.id, 'interception', tg); else an.recovery(w.p.id, tg); } }
+        launch(tg, Math.max(flyT(d), Math.min(t + 2.5, runT(w, tg))), 1, 'pass', [r, w], r, undefined, loftOf(d) * 0.7);
         if (w) { if (w.slot !== 'GK') { w.rep.interceptions++; def.stats.interceptions++; } giveBall(w, tg, true); }
-        moveAll(t * 0.6);
         frame('interception');
         return 1 + t;
       }
       // passe ruim: cortado no caminho ou longo demais
       if (depthOf(att.idx, tg.x) > L - 12 && rng.chance(0.35)) {
-        ball = { ...tg }; holder = null; frame('out');
         if (an) { an.pass(c.p.id, from, tg, longPass(d)); an.lost(c.p.id); }
+        launch(tg, flyT(d), 1, 'pass', [r], r, undefined, loftOf(d) * 0.7);
+        frame('out');
         setRestart({ kind: 'goalkick', team: def.idx, at: { x: xOf(def.idx, 5.5), y: MID_Y } });
         return 1.5 + d / 15;
       }
       const mid = { x: (from.x + tg.x) / 2, y: (from.y + tg.y) / 2 };
       const ic = nearest(def, mid).l;
       if (an) { an.pass(c.p.id, from, mid, longPass(d)); an.lost(c.p.id); }
-      if (ic) { credit(def, ic, segDist(ic.pos, from, tg).d < K2.credR ? 'interception' : 'recovery', mid); giveBall(ic, mid, true); }
-      moveAll(0.5 + d / 18);
+      const icLine = ic ? segDist(ic.pos, from, tg).d : Infinity;
+      const ft = flyT(d / 2);
+      launch(mid, Math.max(ft, Math.min(ft + 3, runT(ic, mid))), 1, 'pass', [ic, r], r);
+      if (ic) { credit(def, ic, icLine < K2.credR ? 'interception' : 'recovery', mid); giveBall(ic, mid, true); }
       frame('interception');
       return 1 + d / 18;
     }
@@ -908,20 +1230,21 @@ export function simulateMatchV2(home: TeamSheet, away: TeamSheet, opts: MatchOpt
       const d = dist(from, o.target), t = d / (q.speed(c) * 0.62) + 0.9;
       if (rng.next() < o.pOK) {
         if (an && o.pOK < 0.9) an.dribble(c.p.id, true);
-        ball = { ...o.target }; c.pos = { ...ball };
-        moveAll(t);
-        frame(o.pOK < 0.9 ? 'dribble' : 'carry');
+        // quem conduz anda com a bola até o ponto
+        launch(o.target, t, 0, o.pOK < 0.9 ? 'dribble' : 'carry');
+        c.pos = { ...ball };
         return t;
       }
       let tk: Live | null = null, tkd = Infinity;
       for (const x of def.active) { const sd = segDist(x.pos, from, o.target).d; if (sd < tkd) { tkd = sd; tk = x; } }
       if (an) { if (o.pOK < 0.9) an.dribble(c.p.id, false); an.lost(c.p.id); }
+      // conduz até a metade do caminho, onde quem desarma chega
+      const mid = { x: (from.x + o.target.x) / 2, y: (from.y + o.target.y) / 2 };
+      launch(mid, Math.max(t * 0.5, Math.min(t * 0.5 + 1, runT(tk, mid))), 0, o.pOK < 0.9 ? 'dribble' : 'carry', [tk]);
       if (tk) {
-        const mid = { x: (from.x + o.target.x) / 2, y: (from.y + o.target.y) / 2 };
         if (tkd < K2.credR) { credit(def, tk, 'tackle', mid); an?.duel(tk.p.id, c.p.id); } else credit(def, tk, 'recovery', mid);
         giveBall(tk, mid, true);
       }
-      moveAll(t * 0.6);
       frame('tackle');
       return t * 0.6;
     }
@@ -931,27 +1254,39 @@ export function simulateMatchV2(home: TeamSheet, away: TeamSheet, opts: MatchOpt
       if (rng.next() < o.pOK) {
         c.rep.passesCompleted++; att.stats.passesCompleted++;
         an?.pass(c.p.id, from, r.pos, PASS_OK | PASS_CROSS);
-        ball = { ...r.pos }; holder = r;
-        moveAll(1.4);
-        frame('cross');
-        shoot(att, r, { ...r.pos }, 'cross', true, c);
+        const spot = { ...r.pos };
+        launch(spot, 0.7 + dist(from, spot) / 25, 1, 'cross', [r], r, undefined, 3 + dist(from, spot) * 0.04);
+        holder = r; r.pos = { ...spot };
+        shoot(att, r, spot, 'cross', true, c);
         return 3.2;
       }
-      // cruzamento cortado: escanteio ou a defesa fica com a bola
-      ball = { ...r.pos }; holder = null; frame('cross');
-      if (an) { an.pass(c.p.id, from, r.pos, PASS_CROSS); an.lost(c.p.id); }
-      if (rng.chance(0.34)) { setRestart({ kind: 'corner', team: att.idx, at: { x: xOf(att.idx, L - 0.5), y: c.pos.y < MID_Y ? 0.5 : W - 0.5 } }); return 2.5; }
-      const cl = nearest(def, r.pos).l;
-      if (cl && an) an.def(cl.p.id, 'clearance', r.pos);
-      if (cl) giveBall(cl, { x: xOf(att.idx, L - 14 - rng.next() * 14), y: MID_Y + (rng.next() - 0.5) * 30 }, true);
+      // cruzamento cortado: escanteio ou a defesa afasta e fica com a bola
+      const spot = { ...r.pos };
+      if (an) { an.pass(c.p.id, from, spot, PASS_CROSS); an.lost(c.p.id); }
+      const cl = nearest(def, spot).l;
+      launch(spot, 0.7 + dist(from, spot) / 25, 1, 'cross', [r, cl], r, undefined, 3 + dist(from, spot) * 0.04);
+      if (rng.chance(K2.cutCorner)) { frame('out'); setRestart({ kind: 'corner', team: att.idx, at: { x: xOf(att.idx, L - 0.5), y: from.y < MID_Y ? 0.5 : W - 0.5 } }); return 2.5; }
+      if (cl && an) an.def(cl.p.id, 'clearance', spot);
+      if (cl) {
+        const away = { x: xOf(att.idx, L - 14 - rng.next() * 14), y: MID_Y + (rng.next() - 0.5) * 30 };
+        const w = nearest(def, away).l ?? cl;
+        launch(away, Math.max(1.1, Math.min(3, runT(w, away))), 3, 'clearance', [w], null, undefined, 6);
+        giveBall(w, away, true);
+      }
       return 2.6;
     }
     // afastar: bola longa, disputa no meio
     const land = onPitch({ x: xOf(att.idx, depthOf(att.idx, from.x) + 35 + rng.next() * 20), y: MID_Y + (rng.next() - 0.5) * 50 });
-    ball = land; holder = null; frame('clearance');
     an?.def(c.p.id, 'clearance', from);
-    if (rng.chance(0.15)) { setRestart({ kind: 'throw', team: def.idx, at: { x: land.x, y: land.y < MID_Y ? 0.5 : W - 0.5 } }); return 3; }
-    moveAll(2.2);
+    if (rng.chance(0.15)) {
+      const outAt = { x: land.x, y: land.y < MID_Y ? 0.5 : W - 0.5 };
+      launch(outAt, 1.2 + dist(from, outAt) / 30, 3, 'clearance', [], null, undefined, 9);
+      frame('out');
+      setRestart({ kind: 'throw', team: def.idx, at: outAt });
+      return 3;
+    }
+    // a bola voa; o mais próximo de cada time corre para disputá-la onde ela cai
+    launch(land, 1.2 + dist(from, land) / 30, 3, 'clearance', [nearest(att, land).l, nearest(def, land).l], null, undefined, 10);
     const na = nearest(att, land), nd = nearest(def, land);
     const winner = na.l && nd.l ? (rng.next() < duel(q.aerialDef(na.l), q.aerialDef(nd.l), clampN(nd.d / (na.d + nd.d + 0.01), 0.15, 0.85), 3) ? na.l : nd.l) : na.l ?? nd.l;
     if (an && winner) {
@@ -964,83 +1299,116 @@ export function simulateMatchV2(home: TeamSheet, away: TeamSheet, opts: MatchOpt
   };
 
   // ---------- bola parada ----------
+  /** antes da cobrança os jogadores andam até as suas posições (nada de teletransporte) e quem cobra vai até a bola; `sec` é a espera
+   * mínima (cresce até `sec` + 6 s se quem cobra estiver longe) */
+  const walk = (sec: number, taker: Live | null, goTo?: Array<[Live, P]>): void => {
+    holder = null;
+    let need = runT(taker, ball) + 0.5;
+    if (goTo) for (const [l, g] of goTo) need = Math.max(need, runT(l, g) + 0.3);
+    launch({ ...ball }, Math.min(sec + 6, Math.max(sec, need)), 4, 'move', [taker], null, goTo);
+  };
   const doRestart = (): number => {
     const r = restart!;
     restart = null;
     const t = T[r.team], d = opp(t);
     ball = onPitch(r.at); poss = r.team; holder = null;
     if (r.kind === 'kickoff') {
-      for (const s of T) { shape(s, s.idx === poss); for (const l of s.active) { l.pos = { ...l.tgt }; const own = depthOf(s.idx, l.pos.x); if (own > L / 2 - 1) l.pos = { x: xOf(s.idx, L / 2 - 1 - (s.idx === poss ? 0 : 8)), y: l.pos.y }; } }
+      // posições do pontapé: a forma do time, cada um no próprio campo (quem não sai com a bola, fora do círculo)
+      const spots: Array<[Live, P]> = [];
+      for (const s of T) { shape(s, s.idx === poss); for (const l of s.active) { const own = depthOf(s.idx, l.tgt.x); spots.push([l, own > L / 2 - 1 ? { x: xOf(s.idx, L / 2 - 1 - (s.idx === poss ? 0 : 8)), y: l.tgt.y } : { ...l.tgt }]); } }
       const taker = [...t.active].filter((l) => l.slot !== 'GK').sort((a, b) => dist(a.pos, ball) - dist(b.pos, ball))[0];
+      // depois do gol os times voltam andando (a comemoração); no início de cada tempo já estão posicionados
+      if (r.afterGoal) walk(12, taker ?? null, spots.filter(([l]) => l !== taker));
+      else for (const [l, g] of spots) l.pos = g;
       if (taker) giveBall(taker, ball, true);
       frame('restart');
       return 2;
     }
     if (r.kind === 'penalty') {
       emit('penalty_awarded', t.idx, { player2: r.fouled?.p.id });
-      const taker = [...t.active].filter((l) => l.slot !== 'GK').sort((a, b) => (q.finish(b) + a20(b.p.attributes.mental.composure) * 0.3) - (q.finish(a) + a20(a.p.attributes.mental.composure) * 0.3))[0];
+      const taker = bestBy(t.active.filter((l) => l.slot !== 'GK'), (l) => q.finish(l) + a20(l.p.attributes.mental.composure) * 0.3);
       if (!taker) return 30;
-      placeAll();
+      walk(55, taker);
       frame('restart');
       shoot(t, taker, { ...r.at }, 'penalty', false, null);
-      return 60;
+      return 5;
     }
     if (r.kind === 'corner') {
       t.stats.corners++;
       emit('corner', t.idx);
-      placeAll();
-      frame('restart');
+      const cands = t.active.filter((l) => l.slot !== 'GK');
+      // quem cobra: o melhor cruzador (vai até a bandeira enquanto os outros entram na área)
+      const taker = bestBy(cands, q.cross);
       if (rng.next() < K2.cornerShot) {
-        const cands = t.active.filter((l) => l.slot !== 'GK');
-        const header = rng.weighted(cands, cands.map((l) => Math.max(0.01, CORNER_W[l.slot] * (l.role.fx.head ?? 1) * Math.pow(0.3 + q.head(l), 2))));
+        const pool = cands.length > 1 ? cands.filter((l) => l !== taker) : cands;
+        const header = rng.weighted(pool, pool.map((l) => Math.max(0.01, CORNER_W[l.slot] * (l.role.fx.head ?? 1) * Math.pow(0.3 + q.head(l), 2))));
         const spot = { x: xOf(t.idx, L - 6 - rng.next() * 7), y: MID_Y + (rng.next() - 0.5) * 14 };
+        // quem vai cabecear entra na área durante a espera (perto do ponto, para atacar a bola na cobrança)
+        // (espera uns 3 m atrás do ponto onde vai cabecear, para atacar a bola na cobrança)
+        walk(30, taker, [[header, { x: xOf(t.idx, depthOf(t.idx, spot.x) - 3), y: spot.y }]]);
+        frame('restart');
         const flagAt = { ...ball };
-        header.pos = { ...spot }; ball = { ...spot }; holder = header;
-        const taker = cands.filter((l) => l !== header).sort((a, b) => q.cross(b) - q.cross(a))[0] ?? null;
-        if (taker) { taker.rep.passes++; taker.rep.passesCompleted++; t.stats.passes++; t.stats.passesCompleted++; an?.pass(taker.p.id, flagAt, spot, PASS_OK | PASS_CROSS); }
-        shoot(t, header, spot, 'corner', true, taker);
-        return 30;
+        const by = taker !== header ? taker : null;
+        if (by) { by.rep.passes++; by.rep.passesCompleted++; t.stats.passes++; t.stats.passesCompleted++; an?.pass(by.p.id, flagAt, spot, PASS_OK | PASS_CROSS); }
+        launch(spot, 1.3, 1, 'cross', [header], header, undefined, 4);
+        holder = header; header.pos = { ...spot };
+        shoot(t, header, spot, 'corner', true, by);
+        return 10;
       }
-      const cl = nearest(d, { x: xOf(t.idx, L - 8), y: MID_Y });
-      if (cl.l) giveBall(cl.l, { x: xOf(t.idx, L - 18 - rng.next() * 15), y: MID_Y + (rng.next() - 0.5) * 34 }, true);
-      return 28;
+      walk(28, taker);
+      frame('restart');
+      // a defesa corta o cruzamento e afasta
+      const box = { x: xOf(t.idx, L - 8), y: MID_Y };
+      const cl = nearest(d, box);
+      launch(box, 1.3, 1, 'cross', [cl.l], null, undefined, 4);
+      if (cl.l) {
+        const away = { x: xOf(t.idx, L - 18 - rng.next() * 15), y: MID_Y + (rng.next() - 0.5) * 34 };
+        const w = nearest(d, away).l ?? cl.l;
+        launch(away, Math.max(1.1, Math.min(3, runT(w, away))), 3, 'clearance', [w], null, undefined, 6);
+        giveBall(w, away, true);
+      }
+      return 10;
     }
     if (r.kind === 'freekick') {
       const fd = depthOf(t.idx, ball.x);
-      placeAll();
       if (fd > 75 && fd < L - 16 && Math.abs(ball.y - MID_Y) < 22 && rng.chance(0.4)) {
-        const taker = [...t.active].filter((l) => l.slot !== 'GK').sort((a, b) => q.long(b) - q.long(a))[0];
-        if (taker) { frame('restart'); shoot(t, taker, { ...ball }, 'freekick', false, null); return 30; }
+        const taker = bestBy(t.active.filter((l) => l.slot !== 'GK'), q.long);
+        if (taker) { walk(35, taker); frame('restart'); shoot(t, taker, { ...ball }, 'freekick', false, null); return 5; }
       }
       const taker = nearest(t, ball).l;
+      walk(5 + 14 + rng.next() * 10, taker);
       if (taker) giveBall(taker, ball, false);
       frame('restart');
-      return 18 + rng.next() * 10;
+      return 4;
     }
     if (r.kind === 'throw') {
-      const taker = [...t.active].filter((l) => l.slot !== 'GK').sort((a, b) => dist(a.pos, ball) - dist(b.pos, ball))[0];
+      const taker = [...t.active].filter((l) => l.slot !== 'GK').sort((a, b) => dist(a.pos, ball) - dist(b.pos, ball))[0] ?? null;
+      walk(2 + 7 + rng.next() * 8, taker);
       if (taker) giveBall(taker, ball, false);
       frame('restart');
-      return 10 + rng.next() * 8;
+      return 3;
     }
     // tiro de meta
-    const gk = goalkeeperOf(t) ?? t.active[0];
-    placeAll();
+    const gk = goalkeeperOf(t) ?? t.active[0] ?? null;
+    walk(8 + 10 + rng.next() * 10, gk);
     if (gk) giveBall(gk, ball, false);
     frame('restart');
-    return 16 + rng.next() * 10;
+    return 6;
   };
 
   /** joga `seconds` segundos de relógio (com a sobra do minuto anterior) */
   const play = (seconds: number): void => {
     let left = seconds + debt;
-    secInTick = 0; motion = 0;
+    // o minuto começa já descontado do que o último lance do minuto anterior passou do fim
+    secInTick = -debt;
     while (left > 0) {
-      motion = 0;
+      stepT = 0;
       const dt = playStep();
-      sampleAll(dt);
-      T[poss].held += dt;
-      left -= dt; gameSec += dt; secInTick = Math.min(60, secInTick + dt);
+      // o resto da ação (domínio, olhar o jogo, a espera da bola parada) também anda no relógio contínuo
+      if (dt > stepT) advance(dt - stepT);
+      const used = stepT;
+      T[poss].held += used;
+      left -= used; secInTick += used;
     }
     debt = left;
   };
@@ -1049,7 +1417,7 @@ export function simulateMatchV2(home: TeamSheet, away: TeamSheet, opts: MatchOpt
   const addFatigue = (t: TeamState, intensity: number): void => {
     const tac = t.tac;
     const heat = conditions.weather === 'heat' ? 0.06 : conditions.weather === 'cold' ? -0.02 : 0;
-    const load = (0.3 + 0.05 * (tac.tempo - 3) + 0.06 * (tac.pressing - 3) + heat) * intensity;
+    const load = (0.3 + 0.05 * (tac.tempo - 3) + K2.pressLoad * (tac.pressing - 3) + heat) * intensity;
     for (const l of t.active) {
       const sta = 1.5 - a20(l.p.attributes.physical.stamina) * 0.9 - (a20(l.p.attributes.physical.naturalFitness) - 0.5) * 0.2;
       l.fatigue += Math.max(load * sta, 0.05) * (l.slot === 'LWB' || l.slot === 'RWB' ? 1.15 : l.slot === 'LM' || l.slot === 'RM' ? 1.05 : 1) * (l.role.fx.fatigue ?? 1);
@@ -1057,14 +1425,25 @@ export function simulateMatchV2(home: TeamSheet, away: TeamSheet, opts: MatchOpt
   };
 
   /** técnico da IA: muda a postura conforme o placar (o do usuário sob controle decide sozinho) */
-  const AI_MINUTES = new Set([75, 82, 87]);
+  // (v0.13: reage a partir dos 60', muda a formação aos 70' e fecha o jogo quando vence por um no fim; até a v0.12 só aos 75/82/87)
+  const AI_MINUTES = new Set([60, 70, 75, 80, 87]);
+  const aiReshaped = new Set<Side>();
   const aiTactics = (t: TeamState, minute: number): void => {
     if (controlled(t) || !AI_MINUTES.has(minute)) return;
     const lead = t.goals - opp(t).goals, base = t.sheet.tactics;
     let next: TeamTactics = { ...base };
-    // perdendo por 1–2: sobe a postura (nos minutos finais, também a pressão); vencendo por 1 no fim: segura o ritmo
-    if (lead < 0 && lead >= -2) next = { ...base, mentality: 'attacking', pressing: minute >= 87 ? Math.min(5, base.pressing + 1) : base.pressing };
-    else if (lead === 1 && minute >= 87) next = { ...base, tempo: Math.max(1, base.tempo - 1) };
+    // perdendo por 1–2: ofensiva; dos 75' em diante, também mais pressão; aos 70', uma formação mais ofensiva (uma vez por jogo,
+    // se o time em campo couber nela)
+    if (lead < 0 && lead >= -2) {
+      next = { ...base, mentality: 'attacking', pressing: minute >= 75 ? Math.min(5, base.pressing + 1) : base.pressing };
+      const to = AI_MORE_ATTACKING[t.formation];
+      if (minute >= 70 && to && !aiReshaped.has(t.idx) && t.active.length === 11) {
+        aiReshaped.add(t.idx);
+        reorganize(t, '', [getFormation(to)]);
+      }
+    }
+    // vencendo por um nos 10 minutos finais: defensiva e ritmo mais lento
+    else if (lead === 1 && minute >= 80) next = { ...base, mentality: 'defensive', tempo: Math.max(1, base.tempo - 1) };
     const same = (a: TeamTactics, b: TeamTactics) => a.mentality === b.mentality && a.tempo === b.tempo && a.width === b.width && a.defensiveLine === b.defensiveLine && a.pressing === b.pressing && a.buildUp === b.buildUp;
     if (same(next, t.tac)) return;
     t.tac = next;
@@ -1311,6 +1690,7 @@ export function simulateMatchV2(home: TeamSheet, away: TeamSheet, opts: MatchOpt
     for (let m = from; m <= to; m++) tick(m, `${m}'`, etFactor, false);
     const extra = etFactor > 1 ? clamp(Math.round(stoppage(start) / 2), 1, 3) : stoppage(start);
     for (let k = 1; k <= extra; k++) tick(to, `${to}+${k}'`, etFactor, true);
+    dropFramesFrom(tickNo);
     clock.minute = to; clock.label = `${to}+${extra}'`;
     emit('period_end', 0, { detail: tag });
     if (timeline?.length) timeline.at(-1)!.ev = events.length;
@@ -1382,7 +1762,7 @@ export function simulateMatchV2(home: TeamSheet, away: TeamSheet, opts: MatchOpt
     for (const l of t.all) { l.rep.rating = rateReport(l.rep, l.rep.minutes, t.goals, o.goals); reports.push(l.rep); }
   }
   const best = [...reports].filter((r) => r.minutes >= 45).sort((a, b) => b.rating - a.rating || b.goals - a.goals)[0];
-  const track: MatchTrack | null = tracking ? { v: 1, ids: trackIds, frames: tframes, data: toBase64(tbuf, tlen) } : null;
+  const track: MatchTrack | null = tracking ? { v: 2, ids: trackIds, frames: tframes, data: toBase64(tbuf, tlen) } : null;
 
   return {
     seed: opts.seed, homeGoals: T[0].goals, awayGoals: T[1].goals, decidedIn, shootout, winner, events,

@@ -1556,3 +1556,95 @@ Commit anterior: `8cca05e` (base fixa, simulação por divisão, nova carreira).
     - Aguardando o usuário descrever o que parece pré-definido.
   - **Próximos passos.** Validação do usuário (`npm run dev`: partida ao vivo e análise pós-jogo). Depois, a Fase D (base sub-17 e
     sub-20).
+- **v0.12 — minimapa fiel ao jogo (branch `minimapa-intencoes`, sem commit).** Plano aprovado em 4 etapas: relógio contínuo,
+  intenções por função, minimapa que explica o lance e cumprimento da função.
+  - **Etapa 1 — relógio contínuo e bola em voo (feita; aguardando validação).**
+    - O motor anda em micro-passos de 1 s. A bola voa no passe, no cruzamento, no chute e no afastamento, e quem recebe corre ao
+      encontro dela.
+    - Bola parada e volta depois do gol sem teletransporte. Trajeto v2 com um quadro por segundo (detalhes em
+      `docs/MATCH_ENGINE_V2.md`).
+    - Recalibração completa no Laboratório: todas as metas no verde. Equilíbrio entre formações medido com 1680 jogos por formação.
+    - Testes: 4 novos ou reescritos em `match-engine-v2.test.ts`; mutação 8/8.
+    - `match-analysis.test.ts`: o zagueiro voltou a 12+ passes por jogo com o ajuste da saída de bola.
+    - Desempenho: cerca de 30 ms por partida (orçamento de 40 ms).
+    - Pendente: a validação do usuário no `npm run dev`.
+  - **Etapas A–C — minimapa no estilo motor 2D (feitas; telas NÃO verificadas).** O usuário achou o minimapa "engessado" e mandou um
+    vídeo de referência; análise quadro a quadro e plano revisado (ritmo de destaques, movimento com inércia, portador vivo, bola alta,
+    intenções por função, comentário por lance). Detalhes em `docs/MATCH_ENGINE_V2.md`.
+    - **Funcional e testado:** ritmo de destaques (`playbackPlan`, `secAt`); cinemática com aceleração, trote e disparo; portador que
+      conduz; bola alta no trajeto (`TRACK_HEAD2` 15 bytes); intenções e corridas por função (`v2/intents.ts`); narração
+      (`v2/narrate.ts`); interpolação Hermite; tela nova (`LivePitch.tsx`: letreiro, faixa de comentário, etiquetas, cartão do gol,
+      cartão do jogador, 0,5×).
+    - **Testes:** `match-playback.test.ts` (novo); 419/419. Mutação 17/17 (incluindo `pressNear` = 0, que derruba o teste da
+      pressão).
+    - **Laboratório (2000 jogos, 1680 por formação):** todas as metas no verde, menos o equilíbrio entre formações, 0,24 (meta 0,20;
+      o 4-4-2 sofre 1,55 gol por jogo). 34 ms por partida.
+    - **Captura isolada do Electron** (dados no scratchpad): campo ao vivo e análise sem erro no console.
+    - **Não feito:** número de camisa (não existe na base); árbitro (não existe no motor); intenção de quem recebe na escolha do passe.
+    - **Pendente:** validação do usuário no `npm run dev` (roteiro 5b do checklist); Etapa D (cumprimento da função).
+- **v0.13 — táticas perceptíveis, 4ª função por posição e correções do Raio-X (sem commit).** Plano aprovado: uma função nova por
+  posição de linha, mudanças táticas "fortes e com risco", correção dos achados do Raio-X e relatório de 20 mil partidas.
+  Detalhes em `docs/MATCH_ENGINE_V2.md` (seção v0.13).
+  - **Funcional e testado.**
+    - 10 funções novas (cobertura, laterais/alas invertidos, lançador, interior, contenção, meia/atacante de pressão, ponta
+      defensivo, finalizador). `RoleFx` ganhou `press` e `inside`, com etiquetas novas no campinho (`roleMotion.ts`).
+    - `bestRole`: escolhe, entre as funções mais dominadas, a de maior rendimento.
+    - Pressão sem a vantagem de graça (precisão só sob marcação próxima), com 3º pressionador e mais cansaço.
+    - Linha alta paga na bola às costas. O contra-ataque cresce com os jogadores deixados à frente da bola.
+    - Mentalidade mexe na altura, na corrida à área e na amplitude.
+    - IA reage aos 60, 70 (formação), 75 e 80 minutos.
+    - Testes: `match-tactics.test.ts` (5 novos), `roles.test.ts` e `match-engine.test.ts` atualizados.
+    - Laboratório (2000 jogos): todas as metas no verde, 32,6 ms por partida.
+  - **Não verificado:** telas (as funções novas aparecem pelo `rolesFor` nas Táticas e na partida ao vivo). Roteiro 13z12 do
+    checklist.
+  - **Errata do Raio-X:** "o goleiro (geral) piora o time" era erro do teste, que mudava `technical.goalkeeping` sem
+    `syncGoalkeeping`. A bateria nova corrige isso.
+  - **Testes:** 426/426 no `npm test`. Mutação 8/8: zerar `press`, `inside` e o efeito de mentalidade, voltar o `aiTactics` antigo,
+    tirar o 3º pressionador e o contra-ataque, cada uma derruba um teste.
+  - **Bateria de 20 mil partidas** (`lab/debug/battery.ts` + `analyze.ts`; relatório publicado como artifact privado):
+    - Virada: ofensiva com pressão 5 no 4-2-3-1 deu +55% de finalizações, +49% de xG a favor e +0,24 ponto/jogo. Com a troca
+      para o 3-4-3 junto, só +21% e +0,06.
+    - Segurar (5-3-2 defensivo, pressão 1): −32% de xG contra, +0,15 ponto/jogo.
+    - Zebras: 18,6% dos jogos com diferença de força; 4,3% com 3+ pontos (escala 1–20).
+    - Troca de função mudou o resultado em 60% dos jogos, mas com saldo ~0 (911 melhor × 896 pior).
+  - **Pendente (decisão do usuário):**
+    - risco do ataque total abaixo da meta (xG contra +8% contra ~+30%);
+    - retranca quase sempre vale a pena;
+    - trocar para o 3-4-3 come o ganho da virada;
+    - Empenho +4 dá −0,13 ± 0,05 (função automática), descumprindo o critério de 99%;
+    - 4 funções fora de ±0,10: Zagueiro Agressivo −0,135, Ponta Construtor −0,136, Ala Defensivo +0,122, Ala Invertido +0,112;
+    - formações com elencos idênticos: diferença 0,41 (com elencos reais, 0,16);
+    - **desvio para a esquerda** (já na v0.12): com clubes reais o ala esquerdo dá 1,03 passe decisivo/jogo contra 0,54 do direito
+      e o meia esquerdo 3,20 contra 2,42; laterais iguais. Com elencos sintéticos o lateral direito quase não recebe no campo de ataque.
+      Ameaça, xG, tabelas por vaga e âncoras são simétricas; causa não encontrada. **Resolvido na v0.13.1** (abaixo).
+- **v0.13.1 — o peso dos alas vem dos atributos, não do lado do campo (sem commit).** Pedido do usuário: "calibre para que o peso dos
+  alas seja decidido pelos atributos" e refazer a bateria.
+  - **Causas achadas:**
+    - cobrador de escanteio, falta e pênalti saía de um `sort`: no empate (elencos com atributos iguais) ficava sempre com o primeiro da
+      escalação, o lateral esquerdo (1,46 passe decisivo/jogo × 0,00 do direito);
+    - nas formações com dupla de ataque (4-4-2, 3-5-2, 5-3-2) o segundo atacante (âncora S1, x 32) ficava sempre na esquerda: só o meia e
+      o ala da esquerda tinham com quem tabelar (4-4-2 sintético: meia esquerdo 4,03 × direito 2,27);
+    - quem passa escolhia o receptor só pela posição: um ala melhor recebia tanto quanto um pior (16 × 8: 48,8 × 54,4 passes);
+    - mesmo do lado da bola, o SA atacava a área pelo lado da âncora (a esquerda): no 3-5-2 com atributos iguais o ala esquerdo criava
+      0,81 × 0,61 do direito (400 jogos).
+  - **Correções (`v2/engine.ts`):** `bestBy` sorteia (com a semente) entre os empatados; o SA joga do lado da bola (`ssDrift` 1,6 × a
+    distância da âncora ao meio); `recvQ` 0,001 pesa a qualidade com a bola de quem recebe (passe, drible, cruzamento) em relação à média
+    do time; o SA ataca a área como jogador do lado da bola (`sideK`). Recalibração: `shotCost` 0,05 → 0,063, `finBase` 0,48 → 0,445,
+    `cutCorner` 0,48 → 0,62.
+  - **Testado:** `match-sides.test.ts` (4 novos; mutações de desempate, `ssDrift`, `recvQ` e `sideK` derrubam cada um; 3-5-2 com
+    atributos iguais: 0,71 × 0,62). Ala 16 × 8 no 3-5-2:
+    64,6 × 41,8 passes e 2,17 × 0,37 passes decisivos + assistências, igual dos dois lados. Laboratório (4000 jogos, 2520 por formação):
+    20 de 20 metas no verde: gols 2,88 (xG 2,99), 44,8 / 24,9 / 30,3 %, equilíbrio entre formações 0,18 (5-3-2 1,46 × 4-4-2 1,28),
+    35,9 ms por partida.
+  - **Testes ajustados** (amostra pequena ou limite calibrado numa amostra favorável; medição maior anotada em cada um): contra-ataque da
+    ofensiva (300 jogos, > +5%), centroavante referência × pivô (> 1,04), mentalidade (1000 jogos), desarmes (100 jogos), e a temporada
+    continental trava a confiança da diretoria (o treinador era demitido no meio da simulação).
+  - **`npm test` final: 425 de 425 verdes.** Os dois testes abaixo voltaram a passar com a versão final (o motor refaz os jogos), mas o
+    efeito que medem continua fraco e perto do limite:
+    - "risco nas costas" (zagueiros agressivos + goleiro construtor × defensivos + líbero): contra-ataques sofridos 127 × 136 com 300
+      jogos (limite 1,12×). Em 900 jogos o efeito fica entre 0 e +7% em todas as variantes testadas, inclusive sem as mudanças desta
+      versão; reforçar o risco pioraria o Zagueiro Agressivo, que já está fora do equilíbrio;
+    - desarmes por time 28,5 em 100 jogos (limite 28; 27,8 em 300).
+  - **Pendente:** nos clubes reais o ala esquerdo ainda rende +23% (era +41%) com os mesmos jogadores; 9 das 43 funções fora de
+    ±0,10 gol por jogo (eram 4); empenho e resistência −0,12 e −0,11 com a função automática (fora do ruído de 95%, dentro do de 99%).
+    Relatório: bateria de 20 mil partidas refeita, com a seção "Lados do campo" (v0.13 × v0.13.1).

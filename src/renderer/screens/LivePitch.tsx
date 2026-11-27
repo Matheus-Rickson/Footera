@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CommentaryLine } from '../../game/match-engine/commentary.ts';
-import type { TrackKind } from '../../game/match-engine/types.ts';
-import { sceneAt, type TrackFrame } from '../../game/match-engine/v2/track.ts';
+import { sceneAt, secAt, type PaceKind, type TickPlan, type TrackFrame } from '../../game/match-engine/v2/track.ts';
+import { narrate, type Narration } from '../../game/match-engine/v2/narrate.ts';
+import { INTENT_LABEL } from '../../game/match-engine/v2/intents.ts';
 import type { LivePlayer, LiveTick, Side } from '../matchLive.ts';
 import { initials } from '../playerUi.tsx';
 
@@ -18,11 +19,13 @@ interface Props {
   teams: [LivePlayer[], LivePlayer[]]; names: [string, string];
   tick: LiveTick | null; prevTick: LiveTick | null; tickLines: CommentaryLine[];
   /** duração de um minuto de jogo na tela (ms); null = parado */ tickMs: number | null; finished: boolean;
-  /** trajeto do motor v2: quadros por minuto registrado e quem é cada índice */
-  track?: { byTick: Map<number, TrackFrame[]>; ids: [string[], string[]]; last: number } | null;
+  /** trajeto do motor v2: quadros por minuto registrado, quem é cada índice e o plano de reprodução de cada minuto (destaques) */
+  track?: { byTick: Map<number, TrackFrame[]>; ids: [string[], string[]]; last: number; plan: TickPlan[] } | null;
   /** passo da tela (minutos já mostrados): anima o minuto `step - 1` */ step?: number;
   /** nome de cada jogador (inclusive quem já saiu) */ playerNames?: Map<string, string>;
   /** clique num jogador do seu time (troca de função); `side` = seu time */ onPick?: (id: string) => void; side?: Side;
+  /** só com trajeto: tocando ou pausado, velocidade (0,5× a 4×), aviso de fim do minuto (a tela passa ao seguinte) e nome da função */
+  playing?: boolean; speed?: number; onDone?: () => void; roleName?: (id: string) => string | null;
 }
 interface Focus { team: Side; kind: 'goal' | 'shot' | 'corner' | 'offside' | 'foul' | 'play'; strength: number }
 interface Pt { x: number; y: number }
@@ -96,41 +99,88 @@ export function LivePitch(props: Props) {
   return props.track ? <TrackPitch {...props} track={props.track} /> : <IllustrativePitch {...props} />;
 }
 
-const KIND_LABEL: Record<TrackKind, string> = {
-  move: 'Movimentação', pass: 'Passe', carry: 'Condução', dribble: 'Drible', shot: 'Finalização', cross: 'Cruzamento', tackle: 'Desarme',
-  foul: 'Falta', restart: 'Bola parada', goal: 'Gol', out: 'Bola fora', save: 'Defesa do goleiro', interception: 'Interceptação', clearance: 'Bola afastada',
-};
 const PW = 105, PH = 68;
+const PACE_LABEL: Record<PaceKind, string> = { live: 'Lance ao vivo', fast: 'Acelerado', cut: 'Bola parada' };
+/** sobrenome (etiqueta junto do jogador) */
+const lastName = (n: string) => { const p = n.trim().split(/\s+/); return p.length > 1 ? p[p.length - 1]! : n; };
 
-/** Posições reais (motor v2): cada minuto toca as ações gravadas no ritmo da tela. */
-function TrackPitch({ names, tickLines, tickMs, finished, track, step = 0, playerNames, onPick, side }: Props & { track: NonNullable<Props['track']> }) {
+/**
+ * Posições reais (motor v2), no ritmo de destaques: cada minuto toca o plano de reprodução (`playbackPlan`): o lance perigoso a cerca
+ * de 3 s de jogo por segundo, o resto acelerado e a bola parada cortada. É o campo que dita o relógio da tela: quando o minuto termina,
+ * avisa (`onDone`) e a partida passa ao minuto seguinte; pausado, para onde está e continua dali.
+ */
+function TrackPitch({ names, tickLines, finished, track, step = 0, playerNames, onPick, side, playing = false, speed = 1, onDone, roleName }: Props & { track: NonNullable<Props['track']> }) {
   const idx = finished ? track.last : Math.max(0, Math.min(step - 1, track.last));
   const frames = useMemo(() => track.byTick.get(idx) ?? [], [track, idx]);
   const prev = useMemo(() => { for (let k = idx - 1; k >= 0; k--) { const a = track.byTick.get(k); if (a?.length) return a[a.length - 1]!; } return null; }, [track, idx]);
-  const span = Math.max(60, (frames.at(-1)?.sec ?? 0) + 1);
-  // passo 0: o pontapé inicial parado; parado (pausa, janela aberta, fim): o fim do minuto
+  const plan = track.plan[idx] ?? null;
+  const span = plan?.segs.at(-1)?.s1 ?? 60;
   const [sec, setSec] = useState(step === 0 ? 0 : span);
+  const [pace, setPace] = useState<PaceKind>('fast');
+  const [sel, setSel] = useState<string | null>(null);
+  /** tempo de tela já tocado neste minuto (ms na velocidade 1×) */
+  const played = useRef(0);
+  useEffect(() => { played.current = 0; }, [idx, step]);
   useEffect(() => {
-    if (step === 0) { setSec(0); return; }
-    if (tickMs === null || finished) { setSec(span); return; }
-    const t0 = performance.now();
-    let raf = 0;
-    const loop = (now: number) => { const s = Math.min(span, ((now - t0) / tickMs) * span); setSec(s); if (s < span) raf = requestAnimationFrame(loop); };
+    if (finished) { setSec(span); return; }
+    if (step === 0) {
+      setSec(0);
+      if (!playing) return;
+      const t = setTimeout(() => onDone?.(), 900 / speed);
+      return () => clearTimeout(t);
+    }
+    if (!plan) {
+      setSec(span);
+      if (!playing) return;
+      const t = setTimeout(() => onDone?.(), 3000 / speed);
+      return () => clearTimeout(t);
+    }
+    const show = () => { const r = secAt(plan, played.current); setSec(r.sec); setPace(r.kind); return r.done; };
+    const done = show();
+    if (!playing) return;
+    if (done) { onDone?.(); return; }
+    let raf = 0, last = performance.now();
+    const loop = (now: number) => {
+      played.current += (now - last) * speed; last = now;
+      if (show()) { onDone?.(); return; }
+      raf = requestAnimationFrame(loop);
+    };
     raf = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(raf);
-  }, [idx, tickMs, finished, step, span]);
+  }, [idx, step, playing, speed, finished, plan, span, onDone]);
 
   const scene = sceneAt(frames, step === 0 ? null : prev, sec);
-  const cur = scene?.current ?? null;
+  const who = (id: string | undefined) => (id ? playerNames?.get(id) ?? '' : '');
+  const nameAt = (t: 0 | 1, k: number) => who(track.ids[t][k]);
+  // narração: o último lance já alcançado; depois de 1,5 s sem lance, a situação do momento ("Agora é com…")
+  const nar = useMemo(() => {
+    const i = scene?.index ?? -1;
+    let ev = -1;
+    for (let k = i; k >= 0; k--) if (frames[k]!.kind !== 'move') { ev = k; break; }
+    const cur = i >= 0 && ev >= 0 && frames[i]!.sec - frames[ev]!.sec > 1.5 ? narrate(frames, i, nameAt) : null;
+    return cur ?? (ev >= 0 ? narrate(frames, ev, nameAt) : null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scene?.index, frames, track, playerNames]);
+  const lastNar = useRef<Narration | null>(null);
+  useEffect(() => { lastNar.current = null; }, [track]);
+  if (nar) lastNar.current = nar;
+  const bar = nar ?? lastNar.current;
+  const tags = new Set((bar?.who ?? []).map(([t, k]) => track.ids[t][k]));
+  if (sel) tags.add(sel);
+  const holderId = scene?.current && scene.current.poss !== null && scene.current.holder !== null && scene.current.state === 'feet' ? track.ids[scene.current.poss][scene.current.holder] : undefined;
+
   const goalLine = !finished && step > 0 ? [...tickLines].reverse().find((l) => l.type === 'goal' && l.team !== null) : undefined;
   const goalAt = frames.findIndex((f) => f.kind === 'goal');
   const showGoal = !!goalLine && (goalAt < 0 || (scene?.index ?? -1) >= goalAt);
-  const holderId = cur && cur.poss !== null && cur.holder !== null ? track.ids[cur.poss][cur.holder] : undefined;
-  const who = (id: string | undefined) => (id ? playerNames?.get(id) ?? '' : '');
+  // jogador selecionado: o cartão com a função e a intenção do momento
+  const selAt = sel ? ([0, 1] as const).map((t) => [t, track.ids[t].indexOf(sel)] as const).find(([, k]) => k >= 0) : undefined;
+  const selIntent = selAt && scene?.current?.intent ? scene.current.intent[selAt[0]][selAt[1]] ?? null : null;
+  const ballR = 0.75 + (scene?.height ?? 0) * 0.1;
+  const live = !finished && step > 0;
 
   return (
     <div className="mc-live">
-      <svg viewBox={`0 0 ${PW} ${PH}`} className="mc-live-svg" role="img" aria-label="Partida ao vivo: posições dos jogadores e da bola">
+      <svg viewBox={`0 0 ${PW} ${PH}`} className={`mc-live-svg ${live && pace === 'cut' ? 'mc-trk-dim' : ''}`} role="img" aria-label="Partida ao vivo: posições dos jogadores e da bola">
         <rect x="0" y="0" width={PW} height={PH} className="mc-grass" />
         {Array.from({ length: 10 }, (_, i) => <rect key={i} x={i * 10.5} y="0" width="5.25" height={PH} className="mc-stripe" />)}
         <g className="mc-lines">
@@ -142,21 +192,38 @@ function TrackPitch({ names, tickLines, tickMs, finished, track, step = 0, playe
         {scene && ([0, 1] as const).map((t) => scene.pos[t].map((p, ti) => {
           const id = track.ids[t][ti];
           if (!p || !id) return null;
-          const mine = onPick && t === side;
           return (
-            <g key={id} transform={`translate(${p.x.toFixed(2)} ${p.y.toFixed(2)})`} className={mine ? 'mc-trk-pick' : undefined}
-              onClick={mine ? () => onPick(id) : undefined} role={mine ? 'button' : undefined} aria-label={mine ? `Mudar a função de ${who(id)}` : undefined}>
-              {id === holderId && <circle r="2.7" className="mc-trk-holder" />}
-              <circle r="1.9" className={t === 0 ? 'mc-dot-home' : 'mc-dot-away'} />
-              <text y="0.55" textAnchor="middle" className={`mc-trk-txt ${t === 0 ? 'mc-ink-home' : 'mc-ink-away'}`}>{initials(who(id))}</text>
-              <title>{who(id)}{mine ? ' (clique para mudar a função)' : ''}</title>
+            <g key={id} transform={`translate(${p.x.toFixed(2)} ${p.y.toFixed(2)})`} className="mc-trk-pick" onClick={() => setSel(sel === id ? null : id)}
+              role="button" aria-label={`Ver ${who(id)}`}>
+              {id === holderId && <circle r="2.6" className="mc-trk-holder" />}
+              {id === sel && <circle r="3.1" className="mc-trk-sel" />}
+              <circle r="1.7" className={t === 0 ? 'mc-dot-home' : 'mc-dot-away'} />
+              <text y="0.5" textAnchor="middle" className={`mc-trk-txt ${t === 0 ? 'mc-ink-home' : 'mc-ink-away'}`}>{initials(who(id))}</text>
+              {tags.has(id) && <text y="-2.6" textAnchor="middle" className="mc-trk-tag">{lastName(who(id))}</text>}
+              <title>{who(id)}</title>
             </g>
           );
         }))}
-        {scene && <circle cx={scene.ball.x} cy={scene.ball.y} r="0.9" className="mc-ball" />}
+        {scene && <circle cx={scene.ball.x} cy={scene.ball.y} r={ballR} className={`mc-ball ${(scene.height ?? 0) > 0.5 ? 'mc-trk-ballhi' : ''}`} />}
       </svg>
-      {cur && !finished && step > 0 && <div className="mc-trk-act">{KIND_LABEL[cur.kind]}{holderId ? ` · ${who(holderId)}` : ''}</div>}
-      {showGoal && <div className="mc-flash">GOL! {names[goalLine!.team as Side]}</div>}
+      {live && <div className={`mc-trk-pace mc-trk-pace-${pace}`}>{PACE_LABEL[pace]}</div>}
+      {live && bar && <div className={`mc-trk-bar ${bar.tone === 'goal' ? 'mc-trk-bar-goal' : bar.tone === 1 ? 'mc-trk-bar-away' : bar.tone === 0 ? 'mc-trk-bar-home' : ''}`}>{bar.text}</div>}
+      {showGoal && goalLine && (
+        <div className="mc-trk-goalcard">
+          <span className="mc-trk-goalcard-title">Gol! {names[goalLine.team as Side]}</span>
+          <span>{who(goalLine.player)}</span>
+          {goalLine.player2 && <span className="mc-trk-goalcard-ast">Assistência: {who(goalLine.player2)}</span>}
+        </div>
+      )}
+      {sel && selAt && (
+        <div className="mc-trk-card" role="dialog" aria-label={`Jogador: ${who(sel)}`}>
+          <div className="mc-trk-card-head"><span className={`mc-key ${selAt[0] === 0 ? 'mc-dot-home' : 'mc-dot-away'}`} /><strong>{who(sel)}</strong>
+            <button className="mc-trk-card-x" onClick={() => setSel(null)} aria-label="Fechar">×</button></div>
+          {roleName?.(sel) && <span className="small muted">Função: {roleName(sel)}</span>}
+          <span className="small">Agora: {selIntent !== null ? INTENT_LABEL[selIntent] ?? '—' : '—'}</span>
+          {onPick && selAt[0] === side && <button className="secondary" onClick={() => { onPick(sel); setSel(null); }}>Mudar função</button>}
+        </div>
+      )}
       {step === 0 && !finished && <div className="mc-flash mc-flash-soft">A partida vai começar</div>}
       {finished && <div className="mc-flash mc-flash-soft">Fim de jogo</div>}
     </div>

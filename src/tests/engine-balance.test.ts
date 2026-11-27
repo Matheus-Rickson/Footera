@@ -58,15 +58,16 @@ test('Mentalidade: defensiva e ofensiva não ganham nem perdem pontos de graça;
   const f = FORMATIONS.find((x) => x.id === '4-2-3-1')!;
   const run = (m: TeamTactics['mentality']) => {
     let p = 0, goals = 0, ga = 0;
-    for (let i = 0; i < 700; i++) {
+    for (let i = 0; i < 1000; i++) {
       const X = sheet(id, squad(id, 'X:'), f, { ...BAL, mentality: m }), Y = sheet(id, squad(id, 'Y:'), f, BAL);
       const o = i % 2 ? simulateMatch(X, Y, { seed: `ment-${m}-${i}` }) : simulateMatch(Y, X, { seed: `ment-${m}-${i}` });
       const [a, b] = i % 2 ? [o.homeGoals, o.awayGoals] : [o.awayGoals, o.homeGoals];
       p += pts(a, b); goals += a + b; ga += b;
     }
-    return { ppg: p / 700, goals: goals / 700, ga: ga / 700 };
+    return { ppg: p / 1000, goals: goals / 1000, ga: ga / 1000 };
   };
   const d = run('defensive'), b = run('balanced'), a = run('attacking');
+  // (1000 jogos por mentalidade: com 700 o ruído do saldo de pontos era ±0,06, do tamanho da margem; v0.13.1 com 3000: defensiva −0,095)
   // antes: defensiva −0,19 ponto/jogo contra o neutro (a pior escolha até para segurar resultado); ofensiva +0,14
   assert.ok(d.ppg > b.ppg - 0.13, `defensiva ${d.ppg.toFixed(3)} × equilibrada ${b.ppg.toFixed(3)}`);
   assert.ok(a.ppg < b.ppg + 0.13, `ofensiva ${a.ppg.toFixed(3)} × equilibrada ${b.ppg.toFixed(3)}`);

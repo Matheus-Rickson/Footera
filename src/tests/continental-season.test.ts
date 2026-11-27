@@ -40,6 +40,8 @@ function playUntil(db: SqlDb, until: string): void {
   for (let i = 0; i < 1000 && today(db) < until; i++) {
     const r = advanceTime(db, 'nextMatchday');
     simulateMatchday(db);
+    // (o teste é do calendário continental, não da diretoria: o treinador não pode ser demitido no meio por uma sequência ruim)
+    db.exec('UPDATE board_state SET confidence = 100');
     if (!r.advanced && r.reason === 'season_complete') break;
   }
 }
@@ -78,7 +80,7 @@ test('Temporada continental completa: semanas do anexo, finais neutras sem bilhe
   playUntil(db, '2026-03-25'); // grupos sorteados
   assert.ok(getClubCalendar(db).fixtures.some((f) => f.competitionId === 'lib_2026' && f.cup?.stage === 'Fase de grupos'), 'jogos da Libertadores no calendário do usuário');
   const first = S(db.prepare("SELECT MIN(match_date) AS d FROM fixtures WHERE competition_id = 'lib_2026' AND (home_club_id = ? OR away_club_id = ?)").get(top.id, top.id)!.d);
-  for (let i = 0; i < 40 && getNextFixture(db)!.date < first; i++) { advanceTime(db, 'nextMatchday'); simulateMatchday(db); }
+  for (let i = 0; i < 40 && getNextFixture(db)!.date < first; i++) { advanceTime(db, 'nextMatchday'); simulateMatchday(db); db.exec('UPDATE board_state SET confidence = 100'); }
   const next = getNextFixture(db)!;
   assert.equal(next.competitionId, 'lib_2026', `o próximo jogo do usuário é o da Libertadores (${first})`);
   assert.deepEqual([next.cup?.name, next.cup?.stage, next.cup?.neutral], ['CONMEBOL Libertadores', 'Fase de grupos', false]);

@@ -42,6 +42,29 @@ Testes automáticos desta versão: `npm test` → 161 de 161 passando; typecheck
 - [ ] Competições: as 4 ligas, zonas coloridas e classificação calculada a partir dos jogos. **(já verificado)**
 - [ ] "Avançar 1 dia" e "Próxima rodada" param no dia de jogo. **(já verificado)**
 
+## 5a. Minimapa — Etapa 1: relógio contínuo e bola em voo (v0.12)
+- [ ] Na partida ao vivo, os jogadores andam o tempo todo: não ficam parados e depois dão saltos a cada lance.
+- [ ] No passe, a bola sai do pé e viaja até quem recebe, e quem recebe vai ao encontro dela.
+- [ ] No chute, a bola voa até o gol, o goleiro ou o defensor que bloqueia.
+- [ ] No escanteio, no lateral, no tiro de meta e na falta, os jogadores andam até as posições antes da cobrança; ninguém aparece
+      do nada no lugar.
+- [ ] Depois do gol, os dois times voltam andando para o meio-campo.
+- [ ] O texto sob o campo mostra o último lance (Passe, Domínio, Desarme…), não "Movimentação" o tempo todo.
+
+## 5b. Minimapa — Etapas A–C: ritmo de destaques e motor 2D (v0.12)
+- [ ] O card diz "posições reais · N min a 1×" (cerca de 10 min). A 1×, os lances (finalização, ataque perigoso, bola parada) tocam
+      devagar, perto do tempo real; entre eles o jogo corre, e com a bola parada o campo escurece e o letreiro diz que está acelerado.
+- [ ] Os jogadores aceleram e freiam: a maioria trota, quem vai à bola, pressiona ou infiltra dispara. Nada de quinas a cada segundo.
+- [ ] Quem recebe a bola não fica parado: conduz um pouco, para longe do marcador, antes de passar.
+- [ ] Passe longo, cruzamento e afastamento: a bola cresce no meio do voo (vai pelo alto); o passe curto continua rasteiro.
+- [ ] A faixa embaixo do campo narra cada ação na cor do time com a bola ("Fulano toca para Beltrano", "cruza procurando…", "Defesa
+      de…", "desarma"); o nome aparece junto dos jogadores citados.
+- [ ] Gol: faixa "GOOOL!" e cartão com o autor e a assistência; os times voltam andando ao meio.
+- [ ] Clicar num jogador: cartão com a função e o que ele está fazendo agora (apoio, pressão, recomposição…); nos seus, "Mudar
+      função" abre a troca.
+- [ ] Velocidades 0,5×, 1×, 2× e 4×; pausar congela o campo no ponto exato e retomar continua dali; "Ir para o fim" funciona.
+- [ ] Atacante de profundidade ataca as costas da defesa de vez em quando; lateral ofensivo passa do ponta; falso 9 recua.
+
 ## 5. Acompanhamento da partida (novo nesta versão)
 - [ ] "Acompanhar ao vivo" abre a partida **em tela cheia, sem menu lateral nem barra superior**; "Voltar" devolve o painel.
 - [ ] Placar, minuto e situação (Pré-jogo / Ao vivo / Pausado / Encerrado) e barra de progresso.
@@ -479,6 +502,12 @@ Testes automáticos desta versão: `npm test` → 161 de 161 passando; typecheck
 - [ ] (v0.11.1) **Finalizações:** só o campo, sem a lista; o xG dos dois times fica no cabeçalho.
 - [ ] (v0.11.1) **Campo ao vivo:** a 1×, um minuto leva cerca de 8 s. Os jogadores andam em curvas, sem quinas a cada passe, e acompanham o lance na hora certa (o receptor chega junto com a bola).
 - [ ] (v0.11.1) **Jogadores:** um time por vez no filtro; trocar o time abre a ficha do melhor em campo dele; a lista cabe sem barra de rolagem.
+
+## 13z12. Táticas perceptíveis e funções novas (v0.13; `docs/MATCH_ENGINE_V2.md`)
+- [ ] Táticas: cada posição de linha mostra 4 funções; as novas (ex.: Lateral Invertido, Meia de Pressão, Finalizador) aparecem no campinho com "Fecha por dentro" / "Pressiona a saída de bola".
+- [ ] Jogador sem função escolhida: a função automática não muda a cada treino (fica entre as que ele mais domina).
+- [ ] Partida ao vivo: ao trocar para 3-4-3 ofensivo com pressão 5, o time sobe, mais gente entra na área e as finalizações crescem nos minutos seguintes; ao trocar para 5-3-2 defensivo, o bloco recua e o jogo esfria.
+- [ ] IA perdendo: vai à ofensiva aos 60', troca a formação aos 70' (aparece no feed) e pressiona mais aos 75'; vencendo por um aos 80', fecha o jogo.
 
 ## 14. Persistência
 - [ ] Fechar no meio de uma temporada e reabrir: data, resultados, finanças, contratos, olheiros, treino, obras e diretoria continuam iguais.

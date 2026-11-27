@@ -56,18 +56,21 @@ export function roleMotion(role: RoleDef, pos: Position): RoleMotion {
   if (drop) { ax = base.x - 14; tags.push('Recua para receber e construir'); }
   if (ta >= 0.1) tags.push('Ataca o último terço');
   if (td >= 0.15) tags.push('Segura a posição perto da defesa');
+  // lateral/ala invertido: troca o corredor pelo meio quando o time tem a bola
+  const inside = fx.inside ?? 0, press = fx.press ?? 1;
+  if (inside >= 0.3 && wide) { ay = base.y + (50 - base.y) * Math.min(0.8, inside * 1.4); tags.push('Fecha por dentro'); }
 
   const cross = fx.cross ?? 1, shoot = fx.shoot ?? 1, pass = fx.pass ?? 1, build = fx.build ?? 0, long = fx.long ?? 1;
   const tackle = fx.tackle ?? 1, offside = fx.offside ?? 1, head = fx.head ?? 1;
   let action: MotionPoint | null = null;
 
-  if (cross >= 1.3 && wide) {
+  if (cross >= 1.15 && wide) { // v0.13: os cruzadores abertos têm 1,15–1,2 (o efeito no motor é (fx)^0,6)
     // corredor: vai à linha de fundo e cruza na área
     ax = Math.max(ax, 84); ay = side < 0 ? 5 : 95;
     action = pt(ax, ay);
     ball = { from: action, to: pt(90, 50 - side * 4), t0: 0.5, t1: 0.68, air: true };
     tags.push('Vai à linha de fundo e cruza');
-  } else if (shoot >= 1.3) {
+  } else if (shoot >= 1.15) {
     // chega à área para finalizar (de fora para dentro, se parte do lado)
     ax = Math.max(ax, 82); ay = wide ? 50 + side * 14 : base.y + (50 - base.y) * 0.6;
     action = pt(ax, ay);
@@ -91,6 +94,11 @@ export function roleMotion(role: RoleDef, pos: Position): RoleMotion {
     const far = long >= 1.2;
     ball = { from: action, to: far ? pt(ax + 38, base.y < 50 ? 80 : 20) : pt(ax + 18, ay + (ay < 50 ? 10 : -10)), t0: 0.5, t1: far ? 0.7 : 0.62, air: far };
     tags.push(far ? 'Distribui com passes longos e inversões' : 'Organiza com passes curtos');
+  } else if (press >= 1.2) {
+    // sobe na saída de bola adversária e pressiona quem tem a bola
+    action = pt(Math.max(ax, base.x + 16), base.y + (50 - base.y) * 0.4);
+    ax = action.x; ay = action.y;
+    tags.push('Pressiona a saída de bola');
   } else if (tackle >= 1.2) {
     // pressiona o portador e recupera a bola
     action = pt(base.x + 10, base.y + (50 - base.y) * 0.3);
@@ -109,7 +117,7 @@ export function roleMotion(role: RoleDef, pos: Position): RoleMotion {
 }
 
 function zoneOf(risk: number, base: MotionPoint): RoleMotion['zone'] {
-  if (Math.abs(risk) < 0.3) return null;
+  if (Math.abs(risk) < 0.1) return null; // v0.13: os riscos das funções foram recalibrados para 0,1–0,3
   return { kind: risk > 0 ? 'risk' : 'cover', x: r1(Math.max(2, base.x - 16)), y: r1(clamp(base.y - 12, 3, 73)), w: 16, h: 24 };
 }
-const zoneTag = (risk: number): string[] => (risk >= 0.3 ? ['Deixa espaço nas costas'] : risk <= -0.3 ? ['Protege a zona atrás dele'] : []);
+const zoneTag = (risk: number): string[] => (risk >= 0.1 ? ['Deixa espaço nas costas'] : risk <= -0.1 ? ['Protege a zona atrás dele'] : []);

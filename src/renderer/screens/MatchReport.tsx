@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, ArrowLeftRight, Ban, BarChart3, CalendarDays, Cloud, CloudRain, Coins, Cross, FastForward, Info, MapPin, Pause, Play, RotateCcw, SkipForward, SlidersHorizontal, Snowflake, Star, Sun, Trophy, Users } from 'lucide-react';
 import type { LiveInterventionInput, LiveMatchDto, MatchReportDto, SimulationSummaryDto } from '../../shared/api.ts';
 import type { TeamStats, TeamTactics } from '../../game/match-engine/types.ts';
-import { decodeTrack, framesByTick } from '../../game/match-engine/v2/track.ts';
+import { decodeTrack, framesByTick, playbackPlan } from '../../game/match-engine/v2/track.ts';
+import { roleById } from '../../game/match-engine/playerRoles.ts';
 import { BUILDUP_LABEL, errMsg, fmtDate, fmtMoney, MENTALITY_LABEL, shortName, unwrap } from '../util.ts';
 import { liveAt, ticksOf, type LivePlayer, type LiveState } from '../matchLive.ts';
 import { PlayerFace, PosPill, to20 } from '../playerUi.tsx';
@@ -19,11 +20,10 @@ interface Props {
   /** partida do usuário ao vivo, ainda não gravada (o técnico decide) */ live?: boolean;
   onLiveFinished?: (summary: SimulationSummaryDto) => Promise<void> | void;
 }
-type Speed = 1 | 2 | 4;
-const TICK_MS: Record<Speed, number> = { 1: 1000, 2: 500, 4: 220 };
-/** com o mapa real (motor v2) cada minuto tem ~14 lances: mais tempo por minuto para dar para acompanhar */
-// trajeto real: 8 s por minuto a 1× (a 4 s ficava rápido demais para acompanhar; validação de 24/11/2026)
-const TRACK_TICK_MS: Record<Speed, number> = { 1: 8000, 2: 4000, 4: 1600 };
+type Speed = 0.5 | 1 | 2 | 4;
+const TICK_MS: Record<Speed, number> = { 0.5: 2000, 1: 1000, 2: 500, 4: 220 };
+// com o trajeto real (motor v2) o ritmo é o dos destaques (`playbackPlan`): o próprio campo avisa o fim de cada minuto
+const fmtMin = (ms: number) => `${Math.round(ms / 60000)} min`;
 const WEATHER: Record<string, string> = { clear: 'tempo bom', rain: 'chuva', heat: 'calor intenso', cold: 'frio' };
 const WEATHER_ICON = { clear: Sun, rain: CloudRain, heat: Sun, cold: Snowflake } as const;
 const FINAL_LABEL: Record<string, string> = { regular: 'Fim', extra_time: 'Fim · prorrogação', penalties: 'Fim · pênaltis' };
@@ -218,9 +218,13 @@ export function MatchReport({ profileId, careerId, fixtureId, autoplay, live = f
     const t = preview?.track;
     if (!t || auxFinish) return null;
     const byTick = framesByTick(decodeTrack(t));
-    return byTick.size ? { byTick, ids: t.ids, last: Math.max(...byTick.keys()) } : null;
+    if (!byTick.size) return null;
+    const last = Math.max(...byTick.keys());
+    return { byTick, ids: t.ids, last, plan: playbackPlan(byTick, last) };
   }, [preview, auxFinish]);
   const v2Live = preview?.engine === 'v2';
+  const totalMs = useMemo(() => (track ? track.plan.reduce((m, p) => m + p.ms, 0) : 0), [track]);
+  const onTickDone = useCallback(() => setStep((n) => n + 1), []);
   const st = useMemo(() => (r ? liveAt(r, ticks, step) : null), [r, ticks, step]);
   const htStep = useMemo(() => {
     if (!r) return -1;
@@ -255,7 +259,9 @@ export function MatchReport({ profileId, careerId, fixtureId, autoplay, live = f
   useEffect(() => {
     if (!playing || !r || dialog || busy) return;
     if (finished) { setPlaying(false); if (deciding) void finish(null); return; }
-    const t = setTimeout(() => setStep((n) => n + 1), (track ? TRACK_TICK_MS : TICK_MS)[speed]);
+    // com o trajeto real é o campo que avisa o fim de cada minuto (o lance toca inteiro, pausa e continua de onde parou)
+    if (track) return;
+    const t = setTimeout(() => setStep((n) => n + 1), TICK_MS[speed]);
     return () => clearTimeout(t);
   }, [playing, step, speed, r, finished, dialog, busy, deciding, finish, track]);
 
@@ -331,7 +337,7 @@ export function MatchReport({ profileId, careerId, fixtureId, autoplay, live = f
         </div>
         <div className="mc-actions">
           {!finished && <button className="secondary" disabled={busy} onClick={() => setPlaying((p) => !p)}>{playing ? <><Pause size={15} aria-hidden="true" />Pausar</> : <><Play size={15} aria-hidden="true" />{st.started ? 'Continuar' : 'Iniciar'}</>}</button>}
-          {!finished && <div className="mc-speed" role="radiogroup" aria-label="Velocidade">{([1, 2, 4] as Speed[]).map((s) => <button key={s} role="radio" aria-checked={speed === s} className={speed === s ? '' : 'secondary'} onClick={() => setSpeed(s)}>{s}×</button>)}</div>}
+          {!finished && <div className="mc-speed" role="radiogroup" aria-label="Velocidade">{((track ? [0.5, 1, 2, 4] : [1, 2, 4]) as Speed[]).map((s) => <button key={s} role="radio" aria-checked={speed === s} className={speed === s ? '' : 'secondary'} onClick={() => setSpeed(s)} title={s === 0.5 ? 'Câmera lenta' : undefined}>{s === 0.5 ? '0,5' : s}×</button>)}</div>}
           {deciding && !finished && <button className="secondary" disabled={busy} onClick={() => { setPlaying(false); setDialogError(null); setDialog({ kind: 'subs', reason: null }); }}><ArrowLeftRight size={15} aria-hidden="true" />Substituições ({subsUsed}/{preview!.subsMax})</button>}
           {canCoach && <button className="secondary" disabled={busy} onClick={() => { setPlaying(false); setDialogError(null); setDialog({ kind: 'tactics' }); }}><SlidersHorizontal size={15} aria-hidden="true" />Tática</button>}
           {!finished && <button className="secondary" disabled={busy} title={deciding ? 'O auxiliar decide o restante da partida' : ''} onClick={() => { if (deciding) void finish(step); else { setStep(ticks.length); setPlaying(false); } }}><SkipForward size={15} aria-hidden="true" />Ir para o fim</button>}
@@ -374,12 +380,14 @@ export function MatchReport({ profileId, careerId, fixtureId, autoplay, live = f
         <div className="mc-col">
           <EventsCard st={st} minor={minor} setMinor={setMinor} />
           <section className="card mc-live-card">
-            <div className="bar"><h2>Ao vivo</h2>{track ? <span className="row small muted" title="Posições reais da simulação: cada ação com bola (passe, condução, desarme, finalização) é gravada com a posição dos 22 jogadores e da bola, e a tela anda entre elas.">
-              <span className="mc-key mc-dot-home" />{shortName(r.home.name)}<span className="mc-key mc-dot-away" />{shortName(r.away.name)}<FastForward size={12} aria-hidden="true" />posições reais</span> : <span className="row small muted" title="Representação dos lances: a bola e os jogadores se movem conforme os lances reais de cada minuto (gols, finalizações, escanteios, faltas) e a posse registrada; as posições exatas são ilustrativas, pois o motor simula por lances, não por coordenadas.">
+            <div className="bar"><h2>Ao vivo</h2>{track ? <span className="row small muted" title={`Posições reais da simulação, gravadas a cada segundo de jogo. Ritmo de destaques: o lance perigoso toca a cerca de 3 s de jogo por segundo, o resto corre acelerado e a bola parada é cortada. Partida inteira a 1×: cerca de ${fmtMin(totalMs)}. Clique num jogador para ver a função e o que ele está fazendo.`}>
+              <span className="mc-key mc-dot-home" />{shortName(r.home.name)}<span className="mc-key mc-dot-away" />{shortName(r.away.name)}<FastForward size={12} aria-hidden="true" />posições reais · {fmtMin(totalMs)} a 1×</span> : <span className="row small muted" title="Representação dos lances: a bola e os jogadores se movem conforme os lances reais de cada minuto (gols, finalizações, escanteios, faltas) e a posse registrada; as posições exatas são ilustrativas, pois o motor simula por lances, não por coordenadas.">
               <span className="mc-key mc-dot-home" />{shortName(r.home.name)}<span className="mc-key mc-dot-away" />{shortName(r.away.name)}<FastForward size={12} aria-hidden="true" />representação</span>}</div>
             <LivePitch teams={[st.teams[0].onPitch, st.teams[1].onPitch]} names={[r.home.name, r.away.name]} tick={tick} prevTick={prevTick} tickLines={st.tickLines}
-              tickMs={playing && !finished && !dialog ? (track ? TRACK_TICK_MS : TICK_MS)[speed] : null} finished={finished}
+              tickMs={playing && !finished && !dialog ? TICK_MS[speed] : null} finished={finished}
               track={track} step={step} playerNames={playerNames} side={side}
+              playing={playing && !finished && !dialog && !busy} speed={speed} onDone={onTickDone}
+              roleName={(id) => { const rid = roleNow(id); return rid ? roleById(rid)?.name ?? null : null; }}
               onPick={canCoach && !busy ? (id) => { setPlaying(false); setDialogError(null); setDialog({ kind: 'role', id }); } : undefined} />
           </section>
           <StatsCard stats={st.stats} tactics={finished ? r.tactics : null} names={[r.home.name, r.away.name]} />

@@ -23,12 +23,13 @@ test('v2: mesma semente e mesmas decisões = mesma partida; gravar o trajeto nã
   assert.equal(a.engine, 'v2');
 });
 
-test('v2: o trajeto decodifica com um quadro por ação, dentro do campo e na ordem do relógio', () => {
+test('v2: o trajeto (v2) decodifica com um quadro por segundo e um por lance, dentro do campo e na ordem do relógio', () => {
   const o = play('v2-track', { track: true });
   const t = o.track!;
+  assert.equal(t.v, 2);
   const frames = decodeTrack(t);
   assert.equal(frames.length, t.frames);
-  assert.ok(frames.length > 600, `poucos quadros: ${frames.length}`);
+  assert.ok(frames.length > 5400, `poucos quadros: ${frames.length}`);
   const by = framesByTick(frames);
   assert.equal(Math.max(...by.keys()) + 1, o.timeline!.length, 'o último minuto do trajeto é o último da linha do tempo');
   assert.ok(t.ids[0].length >= 11 && t.ids[1].length >= 11);
@@ -43,9 +44,17 @@ test('v2: o trajeto decodifica com um quadro por ação, dentro do campo e na or
       for (const p of on) assert.ok(p!.x >= 0 && p!.x <= 105 && p!.y >= 0 && p!.y <= 68, 'jogador fora do campo');
       f.pos[side].forEach((p, i) => { if (p) assert.ok(t.ids[side][i], 'posição sem jogador'); });
     }
-    if (f.poss !== null) assert.ok(f.holder !== null && f.pos[f.poss][f.holder], 'quem tem a bola está em campo');
+    if (f.holder !== null) assert.ok(f.poss !== null && f.pos[f.poss][f.holder], 'quem tem a bola está em campo');
+    assert.ok(f.state, 'estado da bola');
+    if (f.state === 'feet') assert.ok(f.holder !== null, 'bola no pé tem dono');
+    if (f.state === 'pass') assert.ok(f.poss !== null && f.dest, 'passe no ar: time e destino');
+    if (f.target !== null && f.target !== undefined) assert.ok(f.poss !== null && f.pos[f.poss][f.target], 'o destinatário do passe está em campo');
   }
-  for (const list of by.values()) for (let i = 1; i < list.length; i++) assert.ok(list[i]!.sec >= list[i - 1]!.sec, 'segundos fora de ordem');
+  // relógio contínuo: dentro do minuto nunca passa mais de 1 s sem quadro
+  for (const list of by.values()) for (let i = 1; i < list.length; i++) {
+    assert.ok(list[i]!.sec >= list[i - 1]!.sec, 'segundos fora de ordem');
+    assert.ok(list[i]!.sec - list[i - 1]!.sec <= 1.02, `lacuna de ${(list[i]!.sec - list[i - 1]!.sec).toFixed(2)} s`);
+  }
   // há quadros de gol quando houve gol
   if (o.homeGoals + o.awayGoals > 0) assert.ok(frames.some((f) => f.kind === 'goal'));
 });
@@ -109,33 +118,79 @@ test('v2: o técnico da IA reage ao placar no fim (perdendo, vai para o ataque) 
   for (let i = 0; i < 40 && found < 3; i++) {
     const o = play(`v2-ai-${i}`);
     for (const e of o.events.filter((x) => x.type === 'tactics_change' && x.detail === 'ai')) {
-      assert.ok(e.minute >= 75, `mudança cedo demais: ${e.minute}'`);
+      assert.ok(e.minute >= 60, `mudança cedo demais: ${e.minute}'`); // v0.13: a IA reage dos 60' em diante
       const score = o.events.filter((g) => g.type === 'goal' && g.i < e.i);
       const own = score.filter((g) => g.team === e.team).length, opp = score.length - own;
       if (e.tactics?.mentality === 'attacking') { assert.ok(own < opp, 'só ataca quando está perdendo'); found++; }
+      if (e.tactics?.mentality === 'defensive') assert.ok(e.minute >= 80 && own > opp, 'só fecha o jogo vencendo, dos 80 em diante');
     }
   }
   assert.ok(found > 0, 'nenhuma reação da IA em 40 jogos');
 });
 
-test('v2: cada quadro do trajeto sai na hora em que as posições valem (ninguém corre mais rápido que um jogador entre dois quadros)', () => {
-  // até a v0.11.0 o quadro levava a hora do início do lance com as posições do fim: na tela, saltos acima da velocidade de um jogador
-
-  let n = 0, fast = 0;
+test('v2: ninguém se teletransporta — entre dois quadros todo jogador anda no máximo na velocidade de um jogador (bola parada e gol incluídos)', () => {
+  // até a v0.11.1 a bola parada e o pontapé depois do gol punham todos no lugar de uma vez, e quem recebia aparecia onde a bola estava
+  let n = 0, fast = 0, jumps = 0;
   for (let g = 0; g < 4; g++) {
     const o = simulateMatch(sheetOf(mid[g % mid.length]!), sheetOf(mid[(g + 3) % mid.length]!), { seed: `spd-${g}`, engine: 'v2', track: true });
     const f = decodeTrack(o.track!);
     for (let i = 1; i < f.length; i++) {
       const a = f[i - 1]!, b = f[i]!, dt = b.sec - a.sec;
-      if (a.tick !== b.tick || dt <= 0 || b.kind === 'restart' || a.kind === 'goal') continue;
-      for (const t of [0, 1] as const) b.pos[t].forEach((p, k) => { const q = a.pos[t][k]; if (p && q) { n++; if (Math.hypot(p.x - q.x, p.y - q.y) / dt > 9.5) fast++; } });
+      if (a.tick !== b.tick || dt < 0) continue;
+      for (const t of [0, 1] as const) b.pos[t].forEach((p, k) => {
+        const q = a.pos[t][k];
+        if (!p || !q) return;
+        const d = Math.hypot(p.x - q.x, p.y - q.y);
+        // salto de verdade: 3 m ou mais acima da velocidade máxima (com folga para o arredondamento de meio metro)
+        if (d >= 3 && d / Math.max(dt, 0.25) > 9.5) jumps++;
+        // (quadros a menos de 0,3 s um do outro: o arredondamento de meio metro da posição domina a conta)
+        if (dt >= 0.3) { n++; if (d / dt > 9.5) fast++; }
+      });
     }
   }
-  assert.ok(n > 10000);
+  assert.ok(n > 100000, `poucos deslocamentos: ${n}`);
   assert.ok(fast / n < 0.001, `${(100 * fast / n).toFixed(2)}% dos deslocamentos acima de 9,5 m/s`);
+  assert.ok(jumps <= 4, `${jumps} saltos de 3 m ou mais`);
 });
 
-test('v2: na tela, o jogador anda em curva suave pelos quadros (passa por eles; entre eles segue os vizinhos)', () => {
+test('v2: a bola voa — no passe ela sai do pé, anda em linha reta no tempo de voo e chega onde quem recebe está', () => {
+  const o = simulateMatch(sheetOf(mid[1]!), sheetOf(mid[2]!), { seed: 'voo', engine: 'v2', track: true });
+  const f = decodeTrack(o.track!);
+  let passes = 0, offLine = 0, badTime = 0, badCatch = 0;
+  for (let i = 0; i < f.length; i++) {
+    const a = f[i]!;
+    if (a.kind !== 'pass' || a.state !== 'pass' || !a.dest || a.target === null || a.target === undefined) continue;
+    // o quadro da saída mostra quem passou com a bola no pé
+    assert.ok(a.holder !== null && a.poss !== null, 'quem passa aparece no quadro da saída');
+    let j = i + 1;
+    while (j < f.length && f[j]!.kind === 'move') {
+      const m = f[j]!;
+      // durante o voo a bola está no segmento entre a saída e o destino
+      const vx = a.dest.x - a.ball.x, vy = a.dest.y - a.ball.y, len = Math.hypot(vx, vy) || 1;
+      const off = Math.abs((m.ball.x - a.ball.x) * vy - (m.ball.y - a.ball.y) * vx) / len;
+      if (m.state === 'pass' && off > 0.8) offLine++;
+      j++;
+    }
+    const r = f[j];
+    if (!r || r.kind !== 'receive' || r.tick !== a.tick) continue;
+    passes++;
+    const d = Math.hypot(a.dest.x - a.ball.x, a.dest.y - a.ball.y);
+    if (Math.abs((r.sec - a.sec) - (0.3 + d / 18)) > 0.12) badTime++;
+    if (Math.hypot(r.ball.x - a.dest.x, r.ball.y - a.dest.y) > 0.8 || r.holder !== a.target || r.poss !== a.poss) badCatch++;
+  }
+  assert.ok(passes > 300, `poucos passes completos acompanhados: ${passes}`);
+  assert.equal(offLine, 0, 'a bola sai da linha do passe');
+  assert.ok(badTime / passes < 0.02, `${badTime} passes com tempo de voo fora do esperado`);
+  assert.equal(badCatch, 0, 'quem recebe não é quem estava na mira ou a bola não chegou ao destino');
+});
+
+test('v2: na tela, trajeto v2 (quadros a cada segundo) anda em linha reta entre os quadros', () => {
+  const mk = (sec: number, x: number, y: number): TrackFrame => ({ tick: 0, sec, kind: 'move', poss: 0, holder: 0, ball: { x, y }, pos: [[{ x, y }], [null]], state: 'feet', target: null, dest: null, intent: [[null], [null]] });
+  const fr = [mk(0, 10, 10), mk(1, 20, 10), mk(2, 20, 20), mk(3, 30, 20)];
+  assert.deepEqual(sceneAt(fr, null, 1.5)!.pos[0][0], { x: 20, y: 15 });
+});
+
+test('v2: na tela, trajeto v1 (um quadro por ação): o jogador anda em curva suave pelos quadros (passa por eles; entre eles segue os vizinhos)', () => {
   const mk = (sec: number, x: number, y: number): TrackFrame => ({ tick: 0, sec, kind: 'pass', poss: 0, holder: 0, ball: { x, y }, pos: [[{ x, y }], [null]] });
   const fr = [mk(0, 10, 10), mk(10, 20, 10), mk(20, 20, 20), mk(30, 30, 20)];
   assert.deepEqual(sceneAt(fr, null, 10)!.pos[0][0], { x: 20, y: 10 }, 'passa pelo quadro');

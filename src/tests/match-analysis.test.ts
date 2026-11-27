@@ -47,7 +47,8 @@ test('análise: passes, desarmes, interceptações e faltas de cada jogador bate
     assert.equal(d.momentum.length, o.timeline!.length, 'momentum por minuto registrado');
     assert.ok(d.momentum.every(([h, a]) => h >= 0 && a >= 0));
     const terr = d.territory.flat().reduce((s, v) => s + v, 0);
-    assert.ok(terr > 60 * 80 && terr < 60 * 110, `tempo com a bola: ${terr}s`);
+    // (v0.12: a espera da bola parada é tempo morto, sem ninguém com a bola, como no jogo de verdade, com uns 60–75 min de bola rolando)
+    assert.ok(terr > 60 * 62 && terr < 60 * 110, `tempo com a bola: ${terr}s`);
   }
   // passe decisivo marcado no passe que gerou a finalização (o escanteio cobrado direto conta como passe)
   assert.ok(keyTotal > 0 && keyed === keyTotal, `passes decisivos marcados ${keyed} de ${keyTotal}`);
@@ -89,10 +90,11 @@ test('análise: cada time joga com a esquerda e a direita certas (o visitante, q
 });
 
 test('motor v2: a bola passa pelos zagueiros e o centroavante não é o centro do jogo; interceptação só perto da linha da bola', () => {
-  // 30 partidas entre clubes médios, titulares que jogaram 80 min ou mais (v0.11.1; antes: zagueiro 6, centroavante 75, 80 interceptações)
+  // 100 partidas entre clubes médios, titulares que jogaram 80 min ou mais (v0.11.1; antes: zagueiro 6, centroavante 75, 80 interceptações)
+  // (eram 30: na v0.13.1 os desarmes deram 28,4 por time em 30 jogos e 27,8 em 300 — a amostra pequena estourava o limite por acaso)
   const by = new Map<string, number[]>();
   let int = 0, tk = 0, rec = 0, lost = 0, teams = 0;
-  for (let i = 0; i < 30; i++) {
+  for (let i = 0; i < 100; i++) {
     const h = sheetOf(mid[i % mid.length]!), a = sheetOf(mid[(i * 7 + 3) % mid.length]!);
     if (h.clubId === a.clubId) continue;
     const o = simulateMatch(h, a, { seed: `dist-${i}`, engine: 'v2', detail: true });

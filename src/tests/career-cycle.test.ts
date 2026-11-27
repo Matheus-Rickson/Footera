@@ -181,7 +181,9 @@ test('Virada: desenvolvimento respeita o teto antes dos 28, snapshot registrado,
 
 test('Jogadores livres: aparecem no mercado sem clube, contratação sem taxa (também fora da janela); aposentados nunca', async () => {
   const { db, clubId } = await setup('cycle-free');
-  playSeason(db); toTurnover(db);
+  // sem demissão no meio da temporada (o teste é do mercado de livres)
+  for (let i = 0; i < 80 && scheduled(db) > 0; i++) { advanceTime(db, 'nextMatchday'); simulateMatchday(db); db.exec('UPDATE board_state SET confidence = 100'); }
+  toTurnover(db);
   startNextSeason(db);
   const free = searchMarket(db, { freeOnly: true });
   assert.ok(free.length > 0, 'há livres depois da virada');

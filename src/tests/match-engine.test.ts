@@ -165,8 +165,12 @@ test('Motor (causal): táticas alteram o jogo na direção esperada', () => {
   // o que a ofensiva cede é chance melhor: o bloco baixo da defensiva também cede muitos chutes, mas de longe e bloqueados (v0.11.1)
   assert.ok(mean(atk.map((r) => r.stats[1].xg)) > mean(def.map((r) => r.stats[1].xg)) * 1.15, 'mentalidade ofensiva cede mais chances (xG contra)');
   const hi = run({ pressing: 5 }), lo = run({ pressing: 1 });
-  const accOpp = (rs: MatchOutcome[]) => mean(rs.map((r) => r.stats[1].passesCompleted / r.stats[1].passes));
-  assert.ok(accOpp(lo) - accOpp(hi) > 0.015, 'pressão alta reduz a precisão de passe do adversário');
+  // (v0.13: a pressão tira precisão só de quem está marcado de perto; até a v0.12 tirava de todo passe do adversário e a pressão 5
+  // virava vantagem sem custo. O adversário pressionado escolhe passes mais seguros: a precisão total dele quase não cai, mas ele
+  // chuta menos; quem pressiona paga no físico)
+  const tired = (rs: MatchOutcome[]) => mean(rs.map((r) => mean(r.players.filter((p) => p.team === 0 && p.starter).map((p) => p.fatigue))));
+  assert.ok(tired(hi) > tired(lo) * 1.2, `pressão alta cansa mais: ${tired(hi).toFixed(1)} × ${tired(lo).toFixed(1)}`);
+  assert.ok(mean(hi.map((r) => r.stats[1].shots)) < mean(lo.map((r) => r.stats[1].shots)), 'pressão alta: o adversário finaliza menos');
   const shortB = run({ buildUp: 'short' }), longB = run({ buildUp: 'long' });
   assert.ok(mean(shortB.map((r) => r.stats[0].passes)) > mean(longB.map((r) => r.stats[0].passes)) * 1.2, 'saída curta gera mais passes');
 });
@@ -405,9 +409,10 @@ test('Auxiliar: sem goleiro (expulso ou lesionado) sob controle do técnico, alg
   let found = 0;
   for (let i = 0; i < 400 && found < 3; i++) {
     const [a, b] = pairOf(i), side = (i % 2) as 0 | 1;
-    const r = simulateMatch(sheet(a), sheet(b), { seed: `gk-${i}`, control: { team: side, until: 10_000 } });
+    const r = simulateMatch(sheet(a), sheet(b), { seed: `gk-${i}`, control: { team: side, until: 10_000 }, timeline: true });
     const sg = r.suggestions.find((s) => s.kind === 'goalkeeper');
-    if (!sg) continue;
+    // (sugestão no último minuto registrado: não há minuto seguinte para aceitar a troca)
+    if (!sg || sg.tick + 1 >= r.timeline!.length) continue;
     found++;
     assert.equal(sg.slot, 'GK'); assert.match(sg.reason, /sem goleiro/);
     const benchGk = (side === 0 ? sheet(a) : sheet(b)).bench.find((p) => p.position === 'GK')!;

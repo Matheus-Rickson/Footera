@@ -205,16 +205,26 @@ export interface MatchDetail {
 }
 
 /**
- * Trajeto da partida (v2). Um quadro por ação com bola. `ids[time]` = jogadores na ordem em que entraram (índice usado nos quadros).
- * `data` = base64 de bytes; cada quadro tem `TRACK_HEAD` bytes de cabeçalho — minuto registrado (2 bytes), segundo×4, tipo da ação,
- * time com a bola (0, 1; 2 = ninguém), índice de quem está com ela (255 = ninguém), bola x e y — e depois, para cada time,
- * `TRACK_SLOTS` pares (x, y) dos jogadores (255 = fora de campo). Coordenadas em meio metro (x 0–210, y 0–136), no sentido do mandante.
+ * Trajeto da partida (motor v2). `ids[time]` = jogadores na ordem em que entraram (índice usado nos quadros). `data` = base64 de bytes.
+ * Coordenadas em meio metro (x 0–210, y 0–136), no sentido do mandante.
+ *
+ * v2 (v0.12): um quadro a cada segundo de jogo e mais um em cada lance. Cabeçalho de `TRACK_HEAD2` bytes — minuto registrado (2 bytes),
+ * segundo×100 (2 bytes), tipo do quadro, time com a bola (0, 1; 2 = ninguém), índice de quem está com ela (255 = ninguém), bola x e y, estado da
+ * bola (`BALL_STATE`), índice do companheiro a quem o passe se destina (255 = nenhum), destino da bola em voo x e y (255 = parada), altura máxima da bola alta (× 8; 0 = rasteira) e progresso do voo
+ * (0–250; 255 = sem voo alto) — e
+ * depois, para cada time, `TRACK_SLOTS` trios (x, y, intenção; 255 = fora de campo / sem intenção).
+ *
+ * v1 (até a v0.11.1): um quadro por ação, cabeçalho de `TRACK_HEAD` bytes (só até bola x e y) e pares (x, y). Ainda decodificado.
  */
-export interface MatchTrack { v: 1; ids: [string[], string[]]; frames: number; data: string }
+export interface MatchTrack { v: 1 | 2; ids: [string[], string[]]; frames: number; data: string }
 export const TRACK_HEAD = 8;
+export const TRACK_HEAD2 = 15;
 export const TRACK_SLOTS = 18;
-/** tipo da ação no quadro do trajeto */
-export const TRACK_KIND = ['move', 'pass', 'carry', 'dribble', 'shot', 'cross', 'tackle', 'foul', 'restart', 'goal', 'out', 'save', 'interception', 'clearance'] as const;
+/** estado da bola no quadro (v2): no pé, passe no ar, chute, sem dono (sobra, afastamento), parada à espera da cobrança */
+export const BALL_STATE = ['feet', 'pass', 'shot', 'loose', 'dead'] as const;
+export type BallState = (typeof BALL_STATE)[number];
+/** tipo do quadro no trajeto (os novos entram no fim: os índices antigos continuam valendo) */
+export const TRACK_KIND = ['move', 'pass', 'carry', 'dribble', 'shot', 'cross', 'tackle', 'foul', 'restart', 'goal', 'out', 'save', 'interception', 'clearance', 'receive', 'rebound'] as const;
 export type TrackKind = (typeof TRACK_KIND)[number];
 
 export interface SubSuggestion {

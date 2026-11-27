@@ -90,7 +90,9 @@ test('Treinador na partida: disciplina reduz cartões; conhecimento tático melh
   const valid = (sd: string) => { try { withSub(undefined, sd); return true; } catch (e) { if (e instanceof MatchInterventionError) return false; throw e; } };
   const changed = Array.from({ length: 10 }, (_, i) => `adapt-${i}`).filter(valid).filter((sd) => JSON.stringify(withSub(maxed('adaptability'), sd).events) !== JSON.stringify(withSub(undefined, sd).events));
   assert.ok(changed.length > 0, 'adaptabilidade muda a partida depois da troca');
-  assert.deepEqual(simulateMatch(withCoach(h, maxed('adaptability')), a, { seed: 'adapt' }), simulateMatch(h, a, { seed: 'adapt' }), 'sem troca do técnico, adaptabilidade não age');
+  // (sem controle, a IA do técnico troca a formação aos 70' quando perde, e essa troca também conta: aqui o time fica sem troca nenhuma)
+  const still = { team: 0 as const, until: 999 };
+  assert.deepEqual(simulateMatch(withCoach(h, maxed('adaptability')), a, { seed: 'adapt', control: still }), simulateMatch(h, a, { seed: 'adapt', control: still }), 'sem troca do técnico, adaptabilidade não age');
 });
 
 // ---------------------------------------------------------------- carreira
