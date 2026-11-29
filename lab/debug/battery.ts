@@ -23,6 +23,9 @@ import { syncGoalkeeping } from '../../src/game/world/goalkeeper.ts';
 import type { Intervention, MatchOutcome, TeamSheet, TeamTactics } from '../../src/game/match-engine/types.ts';
 import type { Position } from '../../src/shared/types.ts';
 import { BALANCED, loadUniverse, midClubs, playableClubs, sheetFor } from '../core/universe.ts';
+import { K2 } from '../../src/game/match-engine/v2/engine.ts';
+// calibração: K2OV=nome=valor,... sobrescreve constantes do motor v2 só neste processo (nunca grava nada)
+for (const kv of (process.env.K2OV ?? '').split(',').filter(Boolean)) { const [k, v] = kv.split('='); (K2 as Record<string, unknown>)[k!] = Number(v); }
 
 const U = 'calib' as const;
 type Row = Record<string, unknown>;
@@ -190,6 +193,8 @@ if (process.argv[1]?.endsWith('battery.ts')) {
   } else {
     const n = COUNTS[sc]!;
     for (let i = k; i < n; i += K) {
+      // ATTR_ONLY=empenho,... (nomes dos atributos): só esses atributos no cenário attr (calibração)
+      if (sc === 'attr' && process.env.ATTR_ONLY && !process.env.ATTR_ONLY.split(',').includes(ATTR_LIST[Math.floor(i / 1500)]!)) continue;
       const row = sc === 'clubs' ? clubs(i) : sc === 'roles' ? roles(i) : sc === 'synth' ? synth(i) : sc === 'gk' ? gk(i, 1500) : attr(i, 1500);
       fs.appendFileSync(out, JSON.stringify(row) + '\n');
     }

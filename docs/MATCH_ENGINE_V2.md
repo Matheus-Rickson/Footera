@@ -260,9 +260,81 @@ ofensiva + pressão 5 (mesma formação) ×1,55 finalizações, ×1,49 xG a favo
   o direito com atributos iguais (agora 1,15×). Sem a bola o SA segue na sua faixa: deslocá-lo também não mudou o desvio.
 - **Receptor:** `recvQ` 0,001 × (qualidade com a bola − média do time) / 0,1 na utilidade de cada passe; qualidade = passe 0,45 +
   drible 0,35 + cruzamento 0,2. Em elencos iguais não muda nada.
-- **Calibração:** `shotCost` 0,063, `finBase` 0,445, `cutCorner` 0,62. Laboratório (4000 jogos, 2520 por formação): gols 2,88
+- **Calibração:** `shotCost` 0,063, `finBase` 0,445 (0,465 depois da recalibração das funções, abaixo), `cutCorner` 0,62. Laboratório (4000 jogos, 2520 por formação): gols 2,88
   (xG 2,99), 44,8 / 24,9 / 30,3 %, 0x0 6,8 %, escanteios 4,1, finalizações 13,3, equilíbrio entre formações 0,18 (5-3-2 1,46 ×
   4-4-2 1,28), 35,9 ms por partida.
+
+### Funções recalibradas (v0.13.1, segunda etapa)
+- **Critério:** saldo de gols por jogo de cada função relativo à **referência da posição** = espelho idêntico (função automática dos dois
+  lados, mesmas sementes). O saldo bruto do espelho não é zero (mando e sementes: −0,035 em GK/ZAG/LAT/MC/PE/CA no 4-3-3, +0,017 no ala do
+  3-5-2, −0,010 em VOL/MEI do 4-2-3-1, −0,032 no ME/MD do 4-4-2, −0,002 no SA do 5-3-2). O relatório anterior usava o saldo bruto.
+  A bateria (`rolebal`) mede a linha `<pos>:auto` e a análise (`lab/debug/analyze.ts`) desconta a referência. Ruído com 4000 jogos: ±0,06.
+- **Ajustes de `fx` (`playerRoles.ts`):**
+
+  | Função | Antes | Depois |
+  |---|---|---|
+  | Recuperador | `tilt.def` 0,15, `tackle` 1,15 | 0,08, 1,08 |
+  | Volante Dinâmico | `press` 1,08, `pass` 1,1, `shoot` 1,05, `fatigue` 1,05 | `tackle` 1,1, `pass` 1,1, `shoot` 1,05 |
+  | Goleiro Construtor | `risk` 0,3 | 0,5 |
+  | Ponta Invertido | `shoot` 1,15 | 1,05 |
+  | Zagueiro Agressivo | com `foul` 1,1 | sem `foul` |
+  | Ala Invertido | `pass` 1,3 | 1,15 |
+  | Meia de Contenção | `tilt.def` 0,15 | 0,1 |
+  | Ala Defensivo | `fatigue` 0,95 | 1,05 |
+  | Meia Infiltrador | `tilt.att` 0,1, `shoot` 1,35, `cross` 0,8, `offside` 1,25 | 0,03, 1,15, 0,9, sem `offside` |
+  | Lateral Ofensivo | `fatigue` 1,1 | sem `fatigue` (o `risk` 0,1 fica: é a marca da função e o campinho desenha a zona nas costas) |
+  | Ponta Defensivo | `tilt.def` 0,15, `shoot` 0,85 | 0,1, 0,95 |
+
+- **Resultado (bateria final, código atual, 4000 jogos por função):** as 43 funções a no máximo ±0,10 da referência (pior: Zagueiro
+  Agressivo −0,094, Atacante de Pressão +0,088, Zagueiro Construtor +0,087); antes eram 5 fora (Meia Infiltrador −0,19, Recuperador +0,16, Volante Dinâmico −0,14,
+  Ala Defensivo +0,12, Goleiro Construtor +0,10). O comportamento de cada uma continua visível nas estatísticas do jogador.
+- **Campinho (`roleMotion.ts`):** com `shoot` 1,05 o Ponta Invertido não passava mais do limite de 1,15 do desenho "corta para dentro e
+  finaliza"; agora vale também para quem parte do lado, chuta mais que o normal e cruza menos (o Volante Dinâmico, também 1,05, não é aberto).
+- **Atributos +4 com a função automática** (1500 jogos cada): resistência −0,11 → −0,03; empenho −0,12 → −0,07 (±0,10, dentro do
+  ruído de 95%). O empenho levava o time para Lateral Ofensivo, Volante Dinâmico e Ponta Defensivo, três funções do lado negativo.
+  **O motor não lia o empenho diretamente** (ele só pesava na compatibilidade das funções; desde a terceira etapa, abaixo, pesa sem a bola).
+- **Recalibração:** os clubes reais usam muito o Ponta Invertido e o Meia Infiltrador; com menos chute nessas funções os gols caíram
+  para 2,77 (xG 2,95, dif. 0,18, fora da meta). `finBase` 0,445 → 0,465 (0,475 também passava: gols 2,87). Laboratório final (4000
+  jogos, 2520 por formação, com o `risk` do Lateral Ofensivo de volta): 20 de 20 metas, gols 2,88 (xG 3,00, dif. 0,12), 43,5 / 25,2 /
+  31,3 %, 0x0 7,0 %, equilíbrio entre formações 0,19, 35,8 ms por partida.
+- **Testes:** a parte "risco nas costas" saiu de `roles.test.ts`: o risco das funções só mexe na proteção da área (`riskOrg` 0,09 ×
+  soma = ±5%), não na quantidade de contra-ataques, e o efeito fica abaixo do ruído (900 jogos: xG sofrido 2,20 × 2,12, invertido com
+  `riskOrg` 0). Na terceira etapa o teste voltou medindo o xG sofrido total (abaixo).
+
+### Terceira etapa (v0.13.1): ataque total com risco, empenho, lados e funções reajustadas
+- **Ataque total:** em `giveBall`, quem perde a bola guarda `caughtK` = 1 + `expoMt` (2,5) × mentalidade ofensiva + `expoPress` (1) ×
+  (pressão − 3, se acima de 3). Ele multiplica a exposição do contra-ataque (`expo` no xG, `expoProg` no avanço) enquanto o
+  contra-ataque está aberto. Equilibrado e defensivo dão 1. Bateria (reprise com a mesma semente, 3.000 jogos): só a tática, xG contra
+  +22% e +0,20 ponto por jogo; com o 3-4-3 junto, +34% e −0,03 ponto por jogo.
+- **Empenho:** sem a bola, a velocidade máxima de quem defende é × (1 + `wrDef` 0,4 × (empenho/20 − 0,6)) e a força da pressão do mais
+  próximo (`k1`) é × (1 + `wrPress` 1 × o mesmo). Empenho 12 é neutro (o jogo fica idêntico com o efeito ligado ou desligado).
+  `jogDef` 0,8 → 0,85 compensa o empenho médio dos titulares do universo (11,64, abaixo do neutro).
+- **Lados:** sem a bola o segundo atacante também desloca para o lado da bola (`ssDefSide` 1, a mesma forma de `ssDrift`). As fases do
+  vaivém (`wanderPh`) e da corrida (`runPh`) sem a bola saem de `createRng('phase:<semente>')` por jogo; antes eram fixas por vaga
+  (`ti × 2,399 + idx × 1,7`) e davam um viés constante ao mesmo lado em todos os jogos.
+- **Funções reajustadas (`playerRoles.ts`):**
+
+  | Função | Antes | Depois |
+  |---|---|---|
+  | Ala Ofensivo | `tilt.att` 0,05, `fatigue` 1,08 | sem `tilt`, 1,04 |
+  | Volante Dinâmico | `tackle` 1,1, `pass` 1,1 | 1,2, 1,15, `risk` −0,2 |
+  | Recuperador | `tackle` 1,08, `risk` −0,1 | sem os dois |
+  | Ponta Aberto (referência do PE/PD) | `cross` 1,4 | 1,3 |
+  | Ponta Construtor | `pass` 1,35, `shoot` 0,9, `tilt` meio 0,08 / ataque −0,04 | 1,2, sem `shoot`, meio 0,05 |
+  | Atacante de Pressão | `press` 1,5, `tackle` 1,2 | 1,25, 1,1 |
+  | Falso 9 | `tilt.att` −0,06, `shoot` 0,9 | sem os dois (`tilt.mid` 0,15 fica: só o campinho o lê) |
+  | Atacante de Profundidade | `offside` 1,5 | 1,3 |
+
+  O motor v2 só lê `tilt.att` e `tilt.def`; `tilt.mid` vale para o campinho (`roleMotion.ts`: recua com `mid` ≥ 0,15).
+- **Ruído do equilíbrio:** com 4.000 jogos o erro-padrão do saldo relativo é ~0,03 e, com 43 funções, a mais distante ficaria perto de
+  ±0,13 mesmo com todas iguais. A bateria roda duas amostras independentes (`SEEDOFF` 0 e 4000) e a análise junta: 8.000 por função,
+  erro ~0,023. Resultado final: 43 de 43 dentro de ±0,10 (pior Zagueiro Agressivo −0,089).
+- **Calibração:** `expo` 0,04 → 0,03, `finBase` 0,465, `cornerShot` 0,3 → 0,22 e `cutCorner` 0,62 → 0,72 (mais escanteios, menos
+  cabeçadas de escanteio, que têm xG alto e conversão baixa e afastavam o xG dos gols). O `expo` não baixou mais para não enfraquecer o
+  risco do ataque total. Laboratório (4.000 jogos, 2.520 por formação): 20 de 20 metas, gols 2,87 (xG 2,98), 46,5 / 25,1 / 28,5 %,
+  0x0 7,2 %, escanteios 4,2, finalizações 13,3, equilíbrio entre formações 0,16.
+- **Ferramentas:** `lab/debug/labk.ts` (o Laboratório com `K2OV=nome=valor,...` aplicado às constantes, sem copiar o projeto),
+  `riskprobe.ts` (risco nas costas) e `wrprobe.ts` (empenho), além da bateria (`runall.sh`).
 
 ## Calibração (Laboratório, 2000 jogos, universo `calib`)
 `npm run lab:run -- calibracao engine=v2 n=2000 --sem-arquivos`. O mesmo comando com `engine=v1` serve de comparação.

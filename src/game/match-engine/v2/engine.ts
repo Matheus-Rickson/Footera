@@ -77,13 +77,17 @@ export const K2 = {
   fxExp: 0.6,
   /** impedimento num passe para frente a um atacante adiantado */
   offside: 0.019,
-  /** escanteio: chance de virar finalização de cabeça */
-  cornerShot: 0.3,
+  /** escanteio: chance de virar finalização de cabeça. v0.13.1 (terceira etapa): 0,3 → 0,22 — com mais escanteios (cutCorner) a cabeçada
+   * de escanteio, de xG alto e conversão baixa, afastava o xG dos gols */
+  cornerShot: 0.22,
   /** segundo atacante (SA) com o time no ataque: joga do lado da bola, a `ssDrift` × a distância da âncora dele ao meio. Até a v0.13 ele
    * ficava sempre na esquerda (âncora S1, x 32) e só o meia e o ala da esquerda tinham com quem tabelar: no 4-4-2 com atributos iguais,
    * meia esquerdo 4,0 passes decisivos por jogo × direito 2,3. (0 desliga; 1 mantém a distância antiga; 1,6 devolve a força das formações
    * com dois atacantes, medida no Laboratório) */
   ssDrift: 1.6,
+  /** v0.13.1: sem a bola o SA fica do lado da bola (fração; 0 = na faixa da âncora, sempre à esquerda). Na faixa da âncora ele só
+   * atrapalhava o ala direito do adversário: com atributos iguais, o ala esquerdo de quem enfrentava um 3-5-2 recebia 7–10% mais passes */
+  ssDefSide: 1,
   /** peso da qualidade de quem recebe na escolha do passe (o time procura quem joga melhor com a bola), em relação à média do time:
    * sem isso, quanto cada ala jogava dependia só de onde ele estava, não de quem ele era */
   recvQ: 0.001,
@@ -108,8 +112,15 @@ export const K2 = {
   /** linha baixa protege a área (xG cedido × (1 + lineOrg × (linha − 3))) */
   lineOrg: 0.03, lineOrgDown: 0.06,
   /** contra-ataque (v0.13): quem perde a bola com mais de `expoN` jogadores à frente dela cede, por jogador a mais, `expo` de xG e
-   * `expoProg` de avanço a quem a recuperou, por `expoT` s */
-  expo: 0.04, expoN: 3, expoProg: 0.15, expoT: 15,
+   * `expoProg` de avanço a quem a recuperou, por `expoT` s. v0.13.1 (terceira etapa): 0,04 → 0,03 — com o ataque total multiplicando a
+   * exposição, a base caiu para os gols voltarem à meta (Laboratório 4000 jogos com a calibração final: 2,87, xG 2,98) */
+  expo: 0.03, expoN: 3, expoProg: 0.15, expoT: 15,
+  /** v0.13.1: quem perde a bola atacando com tudo fica mais exposto: a exposição acima é multiplicada por 1 + `expoMt` (mentalidade
+   * ofensiva) + `expoPress` × (pressão − 3, se acima de 3). Equilibrado e defensivo não mudam. */
+  expoMt: 2.5, expoPress: 1,
+  /** v0.13.1: empenho sem a bola (12 = neutro): velocidade de quem defende (fração por ponto de a20 acima de 0,6) e força do bote
+   * do primeiro pressionador */
+  wrDef: 0.4, wrPress: 1,
   mtAtt: 1.5, mtAttDown: 1, mtLineUp: 5, mtLineDown: 2, mtCompact: 0.25,
   /** saturação da diferença de qualidade numa disputa e teto do efeito de um goleiro fraco na conversão */
   duelCap: 0.15, gkModMax: 1.6,
@@ -130,14 +141,18 @@ export const K2 = {
   carryOpen: 2.6, carryTight: 0.9,
   /** quanto quem está com a bola avança conduzindo enquanto decide (m além de onde a recebeu); o resto é girar e proteger */
   carryFwd: 0.8,
-  /** trote de quem defende (fração da velocidade máxima): o bloco sem a bola se ajusta mais rápido que o time com ela */
-  jogDef: 0.8,
+  /** trote de quem defende (fração da velocidade máxima): o bloco sem a bola se ajusta mais rápido que o time com ela. v0.13.1: 0,8 → 0,85
+   * — o empenho médio dos titulares do universo é 11,64 (abaixo do neutro 12), então o efeito do empenho deixava a defesa mais lenta na média */
+  jogDef: 0.85,
   /** corridas da função (infiltrar, recuar, ultrapassar, chegar de trás): ciclo (s) e duração de cada corrida (s) */
   runCycle: 20, runLen: 3,
   /** força de cada corrida (1 = inteira): infiltração, recuo, ultrapassagem e chegada de trás */
   runBehind: 1, runDrop: 0.5, runOverlap: 0.5, runLate: 0.5,
-  /** conversão: base do fator de quem finaliza (× xG; 0,9 × qualidade por cima) e chance de o cruzamento cortado virar escanteio */
-  finBase: 0.445, cutCorner: 0.62,
+  /** conversão: base do fator de quem finaliza (× xG; 0,9 × qualidade por cima) e chance de o cruzamento cortado virar escanteio.
+   * v0.13.1: 0,445 → 0,465 (funções recalibradas) → 0,465 de novo na terceira etapa (ataque total, empenho, lados, funções
+   * reequilibradas; Laboratório 4000 jogos: gols 2,87, xG 2,98, escanteios 4,2, 20/20 metas). cutCorner 0,62 → 0,72: escanteios
+   * estavam em 4,0, no limite da meta */
+  finBase: 0.465, cutCorner: 0.72,
 };
 /** fator do tempo com a bola na profundidade `d` (m do próprio gol) */
 const dwellAt = (d: number) => clampN(K2.dwell0 - K2.dwellK * d, K2.dwellMin, K2.dwellMax);
@@ -204,6 +219,13 @@ const shapeParams = (slot: Position, role: RoleDef): ShapeParams => {
 
 export function simulateMatchV2(home: TeamSheet, away: TeamSheet, opts: MatchOptions): MatchOutcome {
   const rng: Rng = createRng(`match2:${opts.seed}`);
+  // fases do movimento próprio e da corrida de cada jogador (por time e índice no trajeto), sorteadas por partida com um gerador à
+  // parte, que não mexe no sorteio do jogo. v0.13.1: com as fases fixas pelo índice (ti × 2,399 e ti × 7,3 s), o ala esquerdo e o
+  // segundo atacante do 3-5-2 oscilavam sempre em sincronia, em todas as partidas, e o ala esquerdo criava ~1,35× o direito com
+  // atributos iguais (trocar o SA de lado não espelhava o desvio, porque a ordem da escalação era a mesma)
+  const phRng = createRng(`phase:${opts.seed}`);
+  const wanderPh = [0, 1].map(() => Array.from({ length: 40 }, () => phRng.next() * 2 * Math.PI));
+  const runPh = [0, 1].map(() => Array.from({ length: 40 }, () => phRng.next() * K2.runCycle));
   /** o melhor de `xs` por `score`; no empate (elencos com atributos iguais), sorteia entre os empatados. Até a v0.13 o `sort` deixava o
    * primeiro da escalação (o lateral esquerdo) com todos os escanteios, faltas e pênaltis empatados: o lado do campo pesava, não os
    * atributos. (só sorteia quando há empate: os outros jogos ficam iguais) */
@@ -299,6 +321,8 @@ export function simulateMatchV2(home: TeamSheet, away: TeamSheet, opts: MatchOpt
   let regainAt = -999, regainDepth = 50, possActions = 0;
   /** quantos jogadores de quem perdeu a bola ficaram à frente dela além de `K2.expoN` (vale durante o contra-ataque) */
   let caught = 0;
+  /** multiplicador da exposição de quem perdeu a bola (ataque total: mentalidade ofensiva e pressão alta) */
+  let caughtK = 1;
   const counterOn = () => gameSec - regainAt < K2.expoT && possActions <= 5;
   /** último passe completado (assistência / passe decisivo) */
   let lastPass: { from: Live; to: Live; cross: boolean } | null = null;
@@ -383,11 +407,11 @@ export function simulateMatchV2(home: TeamSheet, away: TeamSheet, opts: MatchOpt
       // dos companheiros — o time não anda como um bloco rígido
       // (v0.11.1: períodos próprios por jogador ou dois ritmos somados deixavam o desenho menos repetitivo, mas o equilíbrio entre
       // formações piorava de 0,11 para 0,17–0,20 com 1680 jogos; ficou como estava)
-      const ph = l.ti * 2.399 + t.idx * 1.7;
+      const ph = wanderPh[t.idx]![l.ti % 40]!;
       const wx = fsin(gameSec / (4 + (l.ti % 3) * 1.3) + ph), wy = fsin(gameSec / (5.5 + (l.ti % 4) * 0.9) + ph * 1.7);
       let d: number, yy: number;
       // a corrida da função acontece em janelas (`runLen` s a cada `runCycle` s), em fase diferente para cada jogador
-      const runOn = sp.rk !== null && ((gameSec + l.ti * 7.3 + t.idx * 3.1) % K2.runCycle) < K2.runLen;
+      const runOn = sp.rk !== null && ((gameSec + runPh[t.idx]![l.ti % 40]!) % K2.runCycle) < K2.runLen;
       if (attacking) {
         l.it = INTENT.hold;
         d = attLine + rel * relK + 10 * sp.tAtt - 8 * sp.tDef + 3 * sp.risk;
@@ -440,6 +464,7 @@ export function simulateMatchV2(home: TeamSheet, away: TeamSheet, opts: MatchOpt
         if (sp.dDepth > 3) d += K2.wanderDef * wx;
         const wDef = sp.cb && nCB === 2 ? CB_PAIR_WIDTH : sp.dWidth;
         yy = MID_Y + sy * 31 * wDef + (ball.y - MID_Y) * 0.36 + K2.wanderDef * wy;
+        if (l.slot === 'SS' && K2.ssDefSide > 0) yy += K2.ssDefSide * Math.abs(sy) * 31 * wDef * (Math.tanh((ball.y - MID_Y) / 6) - Math.sign(sy));
       }
       l.tgt = { x: xOf(t.idx, clampN(d, 4, 101)), y: clampN(yy, 1.5, W - 1.5) };
     }
@@ -489,7 +514,7 @@ export function simulateMatchV2(home: TeamSheet, away: TeamSheet, opts: MatchOpt
       if (n0 && depthOf(t.idx, ball.x) <= reach + K2.pressRoleReach * (pf0 - 1)) {
         // perto do próprio gol, o mais próximo fecha de verdade no portador (sempre); mais à frente, conforme a pressão escolhida
         const own = depthOf(t.idx, ball.x);
-        const k1 = own < 40 ? 0.88 : clampN((0.5 + 0.12 * (tac.pressing - 3)) * pf0, 0.2, 0.9);
+        const k1 = own < 40 ? 0.88 : clampN((0.5 + 0.12 * (tac.pressing - 3)) * pf0 * (1 + K2.wrPress * (a20(A(n0).mental.workRate) - 0.6)), 0.2, 0.9);
         const goal = { x: xOf(t.idx, 0), y: MID_Y };
         const toward = (l: Live, k: number) => {
           const gx = goal.x - ball.x, gy = goal.y - ball.y, gl = Math.sqrt(gx * gx + gy * gy) || 1;
@@ -557,7 +582,7 @@ export function simulateMatchV2(home: TeamSheet, away: TeamSheet, opts: MatchOpt
         // próprio gol): com a pressão baixa ele só fecha, trotando; nos ajustes de posição, trota; longe do lugar, dispara também
         const rush = (l.it === INTENT.press && (t.tac.pressing >= 3 || depthOf(t.idx, ball.x) < 40)) || (!!mv && (mv.runners.includes(l) || (!!mv.goTo && mv.goTo.some((g) => g[0] === l))));
         const dx = l.tgt.x - l.pos.x, dy = l.tgt.y - l.pos.y, d = Math.sqrt(dx * dx + dy * dy);
-        const vmax = rush || d > K2.hurry ? l.spd : l.spd * (t.idx === poss ? K2.jog : K2.jogDef);
+        const vmax = (rush || d > K2.hurry ? l.spd : l.spd * (t.idx === poss ? K2.jog : K2.jogDef)) * (t.idx === poss ? 1 : 1 + K2.wrDef * (a20(A(l).mental.workRate) - 0.6));
         // velocidade desejada: em direção ao alvo, freando ao chegar; a mudança de velocidade é limitada pela aceleração
         const want = Math.min(vmax, d / K2.arrive);
         const wx = d > 1e-6 ? (dx / d) * want : 0, wy = d > 1e-6 ? (dy / d) * want : 0;
@@ -692,6 +717,7 @@ export function simulateMatchV2(home: TeamSheet, away: TeamSheet, opts: MatchOpt
       let ahead = 0;
       for (const o of lose.active) if (o.slot !== 'GK' && depthOf(lose.idx, o.pos.x) > bd0) ahead++;
       caught = Math.max(0, ahead - K2.expoN);
+      caughtK = 1 + K2.expoMt * Math.max(0, ment(lose)) + K2.expoPress * Math.max(0, lose.tac.pressing - 3);
     }
     poss = side; holder = l; ball = onPitch(at); l.pos = { ...ball };
   };
@@ -804,7 +830,7 @@ export function simulateMatchV2(home: TeamSheet, away: TeamSheet, opts: MatchOpt
     // (quem goleia por 3+ relaxa atrás também: a vantagem já está garantida)
     const defLead = def.goals - att.goals;
     const org = chance === 'penalty' ? 1 : (1 + (ment(def) > 0 ? K2.mtOrgUp : K2.mtOrg) * ment(def) + K2.riskOrg * def.fx.risk + (def.tac.defensiveLine > 3 ? K2.lineOrg : K2.lineOrgDown) * (def.tac.defensiveLine - 3)) * (defLead >= 3 ? 1 + K2.leadRelax * (defLead - 2) : 1)
-      * (counterOn() ? 1 + K2.expo * caught : 1);
+      * (counterOn() ? 1 + K2.expo * caught * caughtK : 1);
     const xg = clampN(base * (chance === 'penalty' ? 1 : pressF) * org * (conditions.weather === 'rain' ? 0.95 : 1), 0.01, 0.85);
     const longShot = !header && dist(from, goal) > 22;
     const skill = clampN((header ? q.head(shooter) : longShot || chance === 'freekick' ? q.long(shooter) : q.finish(shooter)), 0.1, 1.1);
@@ -940,7 +966,7 @@ export function simulateMatchV2(home: TeamSheet, away: TeamSheet, opts: MatchOpt
     // ---- opções
     const press = clampN((2.6 - nOpp.d) / 2.6, 0, 1);
     const lossCost = K2.loss * (0.5 + Math.pow(1 - cd / L, 2));
-    const prog = K2.prog * (1 + 0.15 * (tac.tempo - 3)) * (1 + K2.mtProg * ment(att)) * ease(att) * (counterOn() ? 1 + K2.expoProg * caught : 1);
+    const prog = K2.prog * (1 + 0.15 * (tac.tempo - 3)) * (1 + K2.mtProg * ment(att)) * ease(att) * (counterOn() ? 1 + K2.expoProg * caught * caughtK : 1);
     // (a pressão tira precisão só de quem está sendo pressionado de perto: até a v0.12 valia para todo passe, em qualquer lugar do campo,
     // e a pressão 5 virava vantagem sem custo)
     const accAdj = (tac.buildUp === 'short' ? 0.015 : tac.buildUp === 'long' ? -0.03 : 0) + 0.004 * att.fx.build - K2.pressAcc * (dtac.pressing - 3) * press

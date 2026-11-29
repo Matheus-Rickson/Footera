@@ -150,8 +150,22 @@ out.holdTac = liveSummary(read('hold-tac.jsonl'), 'hold');
   const byG = new Map<string, any[]>();
   for (const r of gk) (byG.get(r.attr) ?? byG.set(r.attr, []).get(r.attr)!).push(r);
   out.gk = [...byG].map(([a, s]) => { const d = s.map((r) => r.gf - r.ga); return { attr: a, n: s.length, gd: r3(mean(d)), se: r3(se(d)), ga: r3(mean(s.map((r) => r.ga))), saves: r3(mean(s.map((r) => r.saves))), comp: s[0].gkComp }; });
-  const rb = read('roles-balance.jsonl');
-  out.balance = rb.map((r) => { const [pos, id] = String(r.id).split(':'); return { pos, id, name: roleName(id!), gd: r3(r.gd), se: r3(r.se), pl: r.pl, isNew: NEW_ROLES.has(id!) }; });
+  // v0.13.1 (terceira etapa): a bateria roda o equilíbrio duas vezes (sementes dbg-0… e dbg-4000…, SEEDOFF); as linhas da mesma função
+  // são juntadas (média ponderada pelo número de jogos; erro-padrão combinado)
+  const rbAll = read('roles-balance.jsonl'), rbBy = new Map<string, any[]>();
+  for (const r of rbAll) (rbBy.get(r.id) ?? rbBy.set(r.id, []).get(r.id)!).push(r);
+  const rb = [...rbBy.values()].map((rs) => {
+    if (rs.length === 1) return rs[0];
+    const w = rs.map((r) => r.n ?? 1), W = w.reduce((x: number, y: number) => x + y, 0), avg = (g: (r: any) => number) => rs.reduce((x: number, r: any, i: number) => x + g(r) * w[i]!, 0) / W;
+    const pl = rs[0].pl ? Object.fromEntries(Object.keys(rs[0].pl).map((k) => [k, Math.round(avg((r) => r.pl[k]) * 100) / 100])) : null;
+    return { ...rs[0], gd: avg((r) => r.gd), se: Math.sqrt(rs.reduce((x: number, r: any, i: number) => x + (r.se * w[i]!) ** 2, 0)) / W, pl, n: W, passes: rs.length };
+  });
+  // v0.13.1: o saldo de cada função é relativo à referência da posição (linha "<pos>:auto" = espelho idêntico com a função automática
+  // dos dois lados, mesmas sementes). O saldo bruto do espelho não é zero (mando, ruído das sementes): entre −0,04 e +0,02.
+  const ref = new Map(rb.filter((r) => String(r.id).endsWith(':auto')).map((r) => [String(r.id).split(':')[0], r.gd as number]));
+  out.balanceRef = Object.fromEntries([...ref].map(([k, v]) => [k, r3(v)]));
+  out.balance = rb.filter((r) => !String(r.id).endsWith(':auto')).map((r) => { const [pos, id] = String(r.id).split(':');
+    return { pos, id, name: roleName(id!), gd: r3(r.gd - (ref.get(pos!) ?? 0)), raw: r3(r.gd), se: r3(r.se), pl: r.pl, isNew: NEW_ROLES.has(id!) }; });
 }
 
 fs.writeFileSync(path.join(dir, 'data.json'), JSON.stringify(out));

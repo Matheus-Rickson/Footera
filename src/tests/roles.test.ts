@@ -210,7 +210,7 @@ test('Ficha: funções (compatibilidade e domínio) só de jogadores do próprio
   assert.equal(getPlayerProfile(db, other).roles, null);
 });
 
-test('Motor (causal, isolado): efeito de finalização da função e risco nas costas (zagueiros agressivos e goleiro sem cobertura)', () => {
+test('Motor (causal, isolado): efeito de finalização da função e risco nas costas (zagueiros agressivos e laterais ofensivos)', () => {
   const mid = midClubs();
   const pair = (i: number): [string, string] => { const h = mid[i % mid.length]!, a = mid[(i * 5 + 3) % mid.length]!; return [h, a === h ? mid[(i + 1) % mid.length]! : a]; };
   // mesmo jogador e mesma vaga: só muda a função (sem inclinação de zona entre as duas)
@@ -229,17 +229,19 @@ test('Motor (causal, isolado): efeito de finalização da função e risco nas c
   // medido: 772 × 631 (1,22); v0.13 2129 × 1829 (1,16); com o passe procurando quem joga melhor com a bola (recvQ), 2108 × 1949 (1,08 ± 0,03).
   // (com a função desligada as duas contagens ficam iguais: razão 1)
   assert.ok(fin.cf_referencia! > fin.cf_pivo! * 1.04, `finalizações do centroavante: referência ${fin.cf_referencia}, pivô ${fin.cf_pivo}`);
-  const counters: Record<string, number> = {};
-  for (const [name, cb, gk] of [['alto', 'cb_agressivo', 'gk_construtor'], ['baixo', 'cb_defensivo', 'gk_libero']] as const) {
-    counters[name] = 0;
-    for (let i = 0; i < 300; i++) {
+  // risco nas costas: zagueiros agressivos e laterais ofensivos × zagueiros de cobertura e laterais defensivos (mesmo goleiro).
+  // (v0.13.1: a versão antiga comparava goleiro construtor × líbero, e o líbero tem mais risco que o construtor — a comparação estava
+  // trocada.) Mede o xG sofrido total: o de contra-ataque é raro demais (~0,05 por jogo) e troca de sinal de amostra para amostra
+  // (3000 jogos, lab/debug/riskprobe.ts: contra-ataque 154 × 145; xG sofrido 6511 × 6048, +7,7%, a defesa arriscada à frente nos 10
+  // lotes de 300). Com riskOrg = 0 a ordem se inverte (6420 × 6670): o efeito vem do risco da função, não do acaso.
+  const cxg: Record<string, number> = {};
+  for (const [name, cb, fb] of [['alto', 'cb_agressivo', 'fb_ofensivo'], ['baixo', 'cb_cobertura', 'fb_defensivo']] as const) {
+    cxg[name] = 0;
+    for (let i = 0; i < 600; i++) {
       const [h, a] = pair(i);
-      const home = withRoles(sheetOf(h, BALANCED, '4-4-2'), (pos) => (pos === 'CB' ? cb : pos === 'GK' ? gk : pos === 'LB' || pos === 'RB' ? 'fb_completo' : undefined));
-      for (const e of simulateMatch(home, sheetOf(a, BALANCED, '4-4-2'), { seed: `iso-${i}` }).events) if ((e.type === 'shot' || e.type === 'goal') && e.team === 1 && e.chance === 'counter') counters[name]!++;
+      const home = withRoles(sheetOf(h, BALANCED, '4-4-2'), (pos) => (pos === 'CB' ? cb : pos === 'LB' || pos === 'RB' ? fb : undefined));
+      for (const e of simulateMatch(home, sheetOf(a, BALANCED, '4-4-2'), { seed: `rk-${i}`, engine: 'v2' }).events) if ((e.type === 'shot' || e.type === 'goal') && e.team === 1) cxg[name]! += e.xg ?? 0;
     }
   }
-  // medido: 752 × 584 (1,29)
-  // (900 jogos: 547 × 476, 1,15; com 300 jogos são ~160 contra-ataques e o ruído da razão é ±0,11 — o limite baixo ainda pega a mutação,
-  // que deixa as duas contagens iguais)
-  assert.ok(counters.alto! > counters.baixo! * 1.04, `contra-ataques sofridos: defesa arriscada ${counters.alto}, segura ${counters.baixo}`);
+  assert.ok(cxg.alto! > cxg.baixo! * 1.04, `xG sofrido: defesa arriscada ${cxg.alto!.toFixed(1)}, segura ${cxg.baixo!.toFixed(1)}`);
 });

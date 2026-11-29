@@ -49,6 +49,12 @@ Universos:
   - `lab/electron/worker.ts`.
   - `lab/renderer/`: React, com o visual do jogo (`tokens`, `base`, `ui.css`) e só classes `lab-*`.
 - **Build:** `scripts/lab.mjs` usa vite para a tela e esbuild para `main`, `preload` e `worker`, que viram `.cjs`. A variável `FOOTERA_LAB_ROOT` aponta a raiz do repositório para os bundles.
+- **Diagnóstico do motor (`lab/debug/`, fora do Laboratório):** scripts rodados direto pelo node, que só simulam (nunca abrem save) e
+  ficam fora do `npm run typecheck`. `runall.sh <pasta>` roda a bateria de 20 mil partidas (11 processos por cenário), `analyze.ts`
+  grava o `data.json` e `report/build.cjs` monta a página do relatório (`report/view.cjs` a confere no Electron em claro, escuro e
+  celular). `labk.ts` roda o Laboratório com constantes do motor trocadas só naquele processo (`K2OV=finBase=0.46,expo=0.03 node
+  lab/debug/labk.ts calibracao engine=v2 n=4000 --sem-arquivos`), para calibrar sem copiar o projeto. `rolebal.ts` mede o equilíbrio
+  das funções (`ONLY`, `ROV`, `SEEDOFF`); `riskprobe.ts` e `wrprobe.ts` medem o risco nas costas e o empenho com mais jogos.
 
 ## Como acrescentar um cenário
 1. Criar `lab/core/scenarios/<nome>.ts` exportando um `Scenario` com `id`, `title`, `description`, `params` e `run(params, ctx)`. O `run` devolve `{ sections }`, chama `ctx.onProgress` e, em laços longos, lança `Cancelled` quando `ctx.cancelled()` for verdadeiro.

@@ -1,0 +1,73 @@
+{
+  "lede": "Um save inteiro simulado por 36 temporadas, de julho de 2026 a julho de 2062, com o treinador fora do jogo: os 1.099 clubes do universo ficaram nas mãos da IA. O objetivo era ver o mundo envelhecer sozinho: quem cresce, quem quebra, quem domina, que jogadores surgem e o que o tempo revela sobre o jogo.",
+  "meta": ["Semente do universo: saga", "Ligas completas: 1ª e 2ª divisões de Brasil, Inglaterra, Espanha, Alemanha, Itália e França", "1.099 clubes, 47 ligas", "Cerca de 1h35 de simulação"],
+  "kpis": [
+    ["Temporadas simuladas", "36", "de 2026/27 a 2061/62"],
+    ["Títulos registrados", "4.910", "ligas, copas, supercopas, estaduais e continentais"],
+    ["Regens que estrearam", "52.902", "433 chegaram a força 80+"],
+    ["Aposentadorias", "56.603", "idade média de 33,9 anos"],
+    ["Transferências", "98.121", "€ 24,8 bi em taxas"],
+    ["Técnicos demitidos", "3.342", "cerca de 93 por ano"]
+  ],
+  "findings": [
+    "<b>Hegemonias fortíssimas.</b> O Deportivo Altamira del Mar ganhou <b>32 das 36</b> ligas espanholas, incluindo 17 seguidas (2045–2061). O TSV Wasserburg-Nord levou 28 das 36 na Alemanha, 14 seguidas. No Brasil, a Associação Jardim das Palmas venceu 24 Séries A e 14 Libertadores. Na Espanha, a última década teve um só campeão.",
+    "<b>Os dominantes cresceram em reputação e afundaram em dívida.</b> Seis clubes chegaram a 97–99 de reputação. Três deles terminam com o caixa muito negativo: Altamira com <b>−€ 756 mi</b>, Wasserburg com −€ 475 mi e Beaumont-sur-Loire com −€ 329 mi. Nenhum sofre consequência: continuam comprando, pagando salários e ganhando.",
+    "<b>O dinheiro migrou para o Brasil e para a Inglaterra.</b> O caixa somado dos 379 clubes brasileiros foi de € 1,1 bi para € 8,2 bi, e o dos ingleses de € 2,2 bi para € 6,0 bi. Espanha e Alemanha ficaram estáveis, e a França caiu pela metade (€ 949 mi para € 465 mi).",
+    "<b>O Brasil virou dono da América do Sul.</b> Clubes brasileiros ganharam 31 de 36 Libertadores, 34 Sul-Americanas e 32 Recopas. 23 finais da Libertadores foram entre dois brasileiros. A causa provável: o Brasil é o único país da CONMEBOL com liga completa. As ligas simplificadas perdem força com o tempo (a Argentina caiu de 63,5 para 55,4 de força média).",
+    "<b>A renovação de gerações funciona.</b> Em 2045, todos os jogadores 80+ do mundo já eram regens. O número de jogadores 80+ oscilou entre 89 e 147 e terminou em 122, sem inflação nem colapso. A força média de quem tem clube ficou entre 46 e 50 durante toda a saga.",
+    "<b>A torcida não mudou em nenhum clube.</b> O jogo não tem nenhuma regra que altere a torcida: a Associação Jardim das Palmas tem os mesmos 291.283 torcedores depois de 69 títulos.",
+    "<b>Uma competição sumiu e um craque parou cedo.</b> A Copa do Brasil não foi disputada em 15 das 36 temporadas. O melhor jogador da saga (Rafael Batista, goleiro com força 98) ficou sem clube aos 23 anos, passou uma temporada inteira desempregado e se aposentou aos 25. Os detalhes estão em Problemas encontrados."
+  ],
+  "issues": [
+    {
+      "title": "Copa do Brasil não é criada em 15 das 36 temporadas",
+      "body": "A Copa do Brasil não existe em 2029–31, 2035–36, 2040–42, 2046–47, 2052–53 e 2057–59. Por isso a Supercopa do Brasil do ano seguinte também falta. Quando a função que cria as copas não encontra quartas-feiras livres suficientes (a mensagem é \"Janela da Copa do Brasil curta demais: 5 quartas-feiras para 12 datas\"), o erro é engolido por um <code>catch { continue; }</code> em <code>cupRepository.ts</code> (linha 107), e o país fica sem copa sem nenhum aviso. Isso depende de como caem os dias da semana em cada ano.",
+      "fix": "Sugestão: dar à janela da Copa do Brasil uma alternativa (datas de fim de semana ou jogos únicos nas primeiras fases) e, em vez do silêncio, registrar a falha em um log ou teste."
+    },
+    {
+      "title": "Clubes da IA acumulam dívidas enormes sem consequência",
+      "body": "Altamira (−€ 756 mi), Wasserburg (−€ 475 mi) e Beaumont-sur-Loire (−€ 329 mi) gastam mais com salários do que arrecadam todos os anos. Em 2050, o Altamira pagou € 92 mi em salários e arrecadou cerca de € 77 mi. Mesmo assim continuam contratando e dominando. Quinze clubes dos seis países terminam no negativo. É a dívida que sustenta as hegemonias da Espanha, da Alemanha e da França.",
+      "fix": "Sugestão: para a IA, um teto de folha proporcional à receita quando o saldo está negativo, venda forçada de jogadores e bloqueio de compras abaixo de um limite de dívida."
+    },
+    {
+      "title": "Ligas simplificadas perdem força e entregam a CONMEBOL ao Brasil",
+      "body": "A força média das 1ªs divisões da Argentina caiu de 63,5 para 55,4. A de Portugal e a da Holanda caíram cerca de 2 a 3 pontos. As seis ligas completas subiram de 64–67 para 68–70. As ligas simplificadas não têm finanças nem base completa, então os elencos envelhecem e são repostos por jogadores mais fracos. Na CONMEBOL, só o Brasil é completo, e o resultado são 31 Libertadores em 36.",
+      "fix": "Sugestão: dar às ligas simplificadas uma reposição de elenco calibrada pela reputação, para que a força média delas fique estável."
+    },
+    {
+      "title": "Craque de força 98 sem clube e aposentado aos 25",
+      "body": "Rafael Batista surgiu na base aos 16 anos já com força 79, chegou a 98 aos 22 pela Associação Jardim das Palmas, ficou sem clube na temporada de 2041, passou 2042 inteira sem jogar e se aposentou aos 25 com força 99. Foi o único aposentado com pico 85+ antes dos 30, mas houve 225 temporadas-jogador em que um atleta de força 80+ (19 anos ou mais) virou o ano sem clube. A IA parece não contratar livres de salário muito alto.",
+      "fix": "Sugestão: garantir que um clube com reputação compatível faça proposta a livres de elite e impedir a aposentadoria de quem está no auge. Rever também regens que surgem com força perto de 80 aos 16 anos."
+    },
+    {
+      "title": "A torcida é fixa",
+      "body": "Nenhuma regra do jogo altera <code>clubs.fans</code>. Títulos, acessos, rebaixamentos e décadas de domínio não mudam o tamanho da torcida, nem a bilheteria e o patrocínio que dependem dela.",
+      "fix": "Sugestão: fazer a torcida crescer com títulos e campanhas e diminuir com rebaixamentos, de forma lenta e com teto pela população da cidade."
+    }
+  ],
+  "reads": {
+    "r-clube": "Dos 651 clubes dos seis países, 261 subiram de reputação, 44 caíram e 346 terminaram igual. A reputação só muda com título de liga (+2), acesso (+3) ou rebaixamento (−3), então quem fica no meio da tabela não sai do lugar. Os maiores saltos foram dos campeões em série: Beaumont-sur-Loire (73 → 99), Dunmere City (75 → 97), Wasserburg e Acquaviva (77 → 99). No caixa, o Brasil domina o topo: oito dos dez mais ricos são brasileiros e os outros dois, ingleses; e os três maiores devedores são justamente os três maiores campeões da Europa continental. A ficha abaixo abre no Altamira, o caso mais extremo: reputação de 80 a 99, 60 títulos e caixa de € 65 mi a −€ 756 mi.",
+    "r-heg": "Formaram-se hegemonias longas em quatro das seis ligas. Na Espanha e na Alemanha, a liga virou um título só: o campeão termina com força média de 85 contra 75 do segundo colocado (Espanha, 2060). A Inglaterra é a mais equilibrada: 9 campeões diferentes, nenhum com mais de 3 títulos seguidos, e o campeão de 2060 nem tinha o elenco mais forte. Na Libertadores, a Associação Jardim das Palmas ganhou 14 vezes, 5 delas seguidas.",
+    "r-camp": "Os maiores campeões somando liga, copa e supercopa: Associação Jardim das Palmas (69 títulos de todo tipo, incluindo estaduais), Altamira (60), Wasserburg (57), Acquaviva (33) e Beaumont-sur-Loire (30). As copas são bem mais democráticas que as ligas: a FA Cup e a Coupe de France tiveram 18 campeões diferentes cada. A Copa do Brasil tem só 21 edições: ela não foi criada em 15 temporadas (veja Problemas encontrados).",
+    "r-int": "O universo só tem as competições da CONMEBOL. Brasileiros ganharam 31 de 36 Libertadores, 34 de 36 Sul-Americanas e 32 de 36 Recopas. As únicas exceções foram a Argentina (2026, 2031 e 2046) e a Colômbia (2027 e 2038). Depois de 2046, todas as Libertadores ficaram com o Brasil.",
+    "r-jog": "Os maiores picos são todos de regens: Rafael Batista (goleiro, 98), Declan White (volante, 97, ainda em atividade no Dunmere) e Pablo González (centroavante, 96), que marcou 727 gols em 809 jogos, quase todos pelo Altamira. O ranking de artilheiros da saga é quase todo brasileiro porque o calendário brasileiro, com estaduais, Copa do Brasil e Libertadores, dá mais de mil jogos a uma carreira longa. Felipe Moreira (769 gols) teve pico de só 81.",
+    "r-regen": "52.902 jogadores criados pelo jogo chegaram a um elenco profissional. Desses, 3.300 tiveram pico de 70+, 433 de 80+ e 25 de 90+. Em 2045 nenhum jogador da base original estava mais entre os 80+. Os clubes que mais revelaram craques são os mesmos que dominam: Associação Jardim das Palmas (melhor pico 98, média 77), Dunmere (97), Beaumont-sur-Loire (94). Quase metade dos regens é brasileira porque o Brasil tem 379 clubes no universo. As estreias de 2059 a 2061 ainda não tiveram tempo de chegar ao pico.",
+    "r-apos": "Foram 56.603 aposentadorias em 36 anos, com idade média de 33,9 anos, estável ao longo da saga. As saídas vêm em ondas: a primeira entre 2029 e 2036 (cerca de 2.000 por ano), quando a geração da base original envelheceu de uma vez, e uma segunda entre 2049 e 2053, eco da primeira leva de regens que a substituiu. Entre as ondas, ficam perto de 1.200 por ano. A exceção mais estranha é Rafael Batista, aposentado aos 25 depois de um ano sem clube.",
+    "r-merc": "O mercado é amplo e barato: cerca de 2.800 transferências por ano, das quais só 210 a 280 com taxa. A maior foi de € 36,5 mi (Ellis Smith, do Dunmere para o Fenwick Rangers, 2048). O total gasto por ano oscila entre € 560 mi e € 750 mi sem tendência de alta. Os grandes campeões aparecem entre os maiores vendedores líquidos (Wasserburg, Acquaviva, Dunmere): eles formam e vendem, e a dívida vem da folha salarial, não das compras.",
+    "r-mundo": "O universo fica estável: cerca de 27.500 jogadores em atividade do começo ao fim, força média entre 46 e 50, e de 89 a 147 jogadores 80+. As seis ligas completas ganharam de 3 a 4 pontos de força média e ficaram parecidas entre si (67–70). As demissões de técnicos se estabilizaram em cerca de 90 por ano. Algumas séries antes de 2054/55 são estimadas e aparecem com a faixa cinza (veja Método)."
+  },
+  "method": [
+    "<b>Modo observador.</b> A carreira foi criada num clube inglês e o treinador foi demitido antes do 1º jogo. Com isso todos os clubes, inclusive o de partida, ficaram com técnicos da IA durante as 36 temporadas. O save é um arquivo próprio do laboratório (<code>lab/debug/saga.ts</code>), e nenhum save do jogo foi tocado.",
+    "<b>Ligas completas e simplificadas.</b> As 1ª e 2ª divisões dos seis países principais rodam completas, com finanças, estatísticas individuais e base. As demais 35 ligas são simplificadas: sem receitas e despesas lançadas, e com os jogadores evoluindo só na virada. Artilharias e jogos por jogador valem só para as competições com relatório completo.",
+    "<b>Competições internacionais.</b> O universo só tem as da CONMEBOL (Libertadores, Sul-Americana e Recopa). Não há competições europeias.",
+    "<b>Fotos perdidas e reconstrução.</b> Uma limpeza automática da pasta temporária apagou, no meio da simulação, as fotos anuais do começo até 2053/54. O banco do save sobreviveu intacto. As fotos de 2054/55 a 2061/62 são as originais. As anteriores foram reconstruídas do banco (<code>lab/debug/saga-rebuild.ts</code>) e conferidas contra as 7 fotos originais que sobraram:",
+    "• <b>Exatos:</b> saldo, a partir dos lançamentos mensais, que são a porta única do dinheiro (99,4% de acerto); reputação, pelas regras de virada a partir da base (99,5%); liga, salvo a Série D brasileira; torcida, que não muda; títulos, classificações, transferências, gols, regens e aposentadorias, que estão no banco.",
+    "• <b>Estimados</b> (com a faixa cinza nos gráficos): força média dos 14 melhores (erro médio de 0,6 ponto), contagens de jogadores 80+ e 85+ e o melhor jogador de cada temporada, tirados da evolução anual de cada jogador.",
+    "• <b>Sem dado</b> antes de 2054/55: folha salarial, valor do elenco e jogadores livres no mercado. O banco não guarda esse histórico, então os gráficos começam onde o dado existe.",
+    "<b>Datas.</b> Saldo, reputação e elenco são medidos em 1º de julho, no fim da temporada europeia. Para o Brasil e a CONMEBOL (ano civil), a medição cai no meio da temporada seguinte.",
+    "<b>Regras do jogo que explicam os números.</b> A reputação só muda com título de liga (+2, teto 99), acesso (+3) ou rebaixamento (−3). A torcida nunca muda. A moeda é o euro.",
+    "<b>Definições.</b> Regen é um jogador que não estava na base original e chegou a um elenco profissional. Dinastia é uma sequência de 3 títulos seguidos ou de 5 títulos em 8 temporadas. Pico é a maior força registrada em uma virada de temporada.",
+    "<b>Economia de disco.</b> Para caber no disco, os relatórios de partida com mais de 30 dias foram enxugados (ficaram placar, minutos, notas, gols e assistências por jogador), e os com mais de 200 dias ficaram só com o placar. As estatísticas de temporada e de carreira foram gravadas antes e não foram afetadas."
+  ],
+  "defaultClub": "deportivo-altamira-del-mar"
+}

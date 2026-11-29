@@ -1,0 +1,513 @@
+<title>Bateria de 20 mil partidas</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600&display=swap">
+<style>
+/* Layout: relatório de laboratório numa coluna; cada bloco responde a uma pergunta do pedido, com gráfico, tabela e leitura curta. */
+:root {
+  --bg: #f5f7f4; --surface: #fcfdfb; --ink: #0c0d0c; --ink-2: #4f524e; --muted: #7a7d77;
+  --grid: #e0e3dc; --axis: #c0c4ba; --ring: rgba(12,13,12,0.10);
+  --pos: #2a78d6; --neg: #e34948; --mid: #eceee9; --accent: #1f6f4a;
+  --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a;
+  --display: "Barlow Condensed", "Arial Narrow", system-ui, sans-serif;
+  --body: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0e110f; --surface: #181b19; --ink: #eff1ec; --ink-2: #c1c5bc; --muted: #8d9189;
+  --grid: #2a2e2b; --axis: #3a3f3b; --ring: rgba(255,255,255,0.10);
+  --pos: #3987e5; --neg: #e66767; --mid: #353a36; --accent: #4fbf8a;
+  --s1: #3987e5; --s2: #d95926; --s3: #199e70; color-scheme: dark; } }
+:root[data-theme="dark"] {
+  --bg: #0e110f; --surface: #181b19; --ink: #eff1ec; --ink-2: #c1c5bc; --muted: #8d9189;
+  --grid: #2a2e2b; --axis: #3a3f3b; --ring: rgba(255,255,255,0.10);
+  --pos: #3987e5; --neg: #e66767; --mid: #353a36; --accent: #4fbf8a;
+  --s1: #3987e5; --s2: #d95926; --s3: #199e70; color-scheme: dark; }
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--ink); font-family: var(--body); font-size: 15px; line-height: 1.55; }
+.wrap { max-width: 1080px; margin: 0 auto; padding-block: 40px 80px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: grid; gap: 60px; }
+h1, h2, h3 { font-family: var(--display); font-weight: 700; letter-spacing: 0.01em; text-wrap: balance; margin: 0; line-height: 1.1; }
+h1 { font-size: clamp(40px, 7vw, 64px); text-transform: uppercase; }
+h2 { font-size: 30px; text-transform: uppercase; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+h2 .tag { font-family: var(--body); font-size: 12px; font-weight: 600; letter-spacing: 0.08em; color: var(--muted); text-transform: uppercase; }
+h3 { font-size: 21px; font-weight: 600; }
+p { margin: 0; max-width: 68ch; }
+.lede { font-size: 17px; color: var(--ink-2); }
+.eyebrow { font-size: 12px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--accent); }
+.meta { display: flex; flex-wrap: wrap; gap: 8px 20px; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+section { display: grid; gap: 22px; }
+.block { display: grid; gap: 12px; min-width: 0; align-content: start; }
+.read { color: var(--ink-2); font-size: 14px; }
+.read b { color: var(--ink); font-weight: 600; }
+.panel { background: var(--surface); border: 1px solid var(--ring); border-radius: 10px; padding: 18px; min-width: 0; }
+.scroll { overflow-x: auto; }
+.two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 20px; align-items: start; }
+.findings { display: grid; gap: 10px; padding: 0; margin: 0; list-style: none; counter-reset: f; }
+.findings li { display: grid; grid-template-columns: 28px 1fr; gap: 8px; align-items: start; }
+.findings li::before { counter-increment: f; content: counter(f); font-family: var(--display); font-size: 22px; font-weight: 700; color: var(--accent); line-height: 1.2; }
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 12px; }
+.kpi { display: grid; gap: 4px; align-content: start; }
+.kpi .k-lbl { font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.kpi .k-val { font-family: var(--display); font-size: 40px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+.kpi .k-sub { font-size: 13px; color: var(--ink-2); }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 12px; color: var(--ink-2); align-items: center; }
+.legend .sw { width: 12px; height: 12px; border-radius: 3px; display: inline-block; vertical-align: -2px; margin-right: 6px; }
+.legend .ramp { width: 120px; height: 10px; border-radius: 3px; display: inline-block; vertical-align: -1px; margin: 0 6px; }
+svg { display: block; max-width: 100%; height: auto; font-family: var(--body); }
+.scroll svg { max-width: none; }
+svg text { fill: var(--ink-2); font-size: 11px; }
+svg .t-ink { fill: var(--ink); }
+svg .t-mut { fill: var(--muted); }
+svg .hit { fill: transparent; cursor: default; }
+table { border-collapse: collapse; width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; }
+th { text-align: left; font-weight: 600; color: var(--muted); font-size: 11px; letter-spacing: 0.05em; text-transform: uppercase; padding: 6px 8px; border-bottom: 1px solid var(--axis); white-space: nowrap; }
+td { padding: 6px 8px; border-bottom: 1px solid var(--grid); white-space: nowrap; }
+td.num, th.num { text-align: right; }
+td.wrapcell { white-space: normal; min-width: 180px; }
+td .seed { font-size: 12px; color: var(--muted); }
+.newtag { margin-left: 6px; font-size: 10px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent); border: 1px solid var(--ring); padding: 0 5px; border-radius: 4px; }
+.tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.tabs button { font: inherit; font-size: 13px; font-weight: 500; padding: 5px 12px; border-radius: 99px; border: 1px solid var(--ring); background: var(--surface); color: var(--ink-2); cursor: pointer; }
+.tabs button[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.tabs button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+#tip { position: fixed; pointer-events: none; z-index: 20; background: var(--surface); color: var(--ink); border: 1px solid var(--ring); box-shadow: 0 6px 20px rgba(0,0,0,0.14); border-radius: 8px; padding: 8px 10px; font-size: 12px; line-height: 1.45; max-width: 300px; font-variant-numeric: tabular-nums; }
+#tip b { font-weight: 600; }
+.note { font-size: 13px; color: var(--muted); }
+code { font-size: 12.5px; background: var(--mid); padding: 1px 5px; border-radius: 4px; }
+.errata { border-left: 3px solid var(--neg); padding-left: 14px; display: grid; gap: 8px; }
+@media (prefers-reduced-motion: no-preference) { .tabs button { transition: background .15s, color .15s; } }
+</style>
+
+<div class="wrap">
+  <header class="block" style="gap:14px">
+    <div class="eyebrow">FOOTERA · Laboratório · motor de partida v2 · v0.13.1</div>
+    <h1>Bateria de 20 mil partidas</h1>
+    <p class="lede">Depois da terceira etapa da calibração (ataque total com risco, empenho lido pelo motor, lados do campo e funções reajustadas), o motor jogou de novo as 20 mil partidas-base em cinco cenários. Cada pergunta tem a sua seção: lados do campo, funções que decidiram jogos, peso dos atributos, zebras e o que a mudança de tática durante o jogo fez com o placar.</p>
+    <div class="meta" id="meta"></div>
+  </header>
+
+  <section>
+    <h2>O que a bateria mostrou</h2>
+    <ol class="findings" id="findings"></ol>
+    <div class="kpis" id="kpis"></div>
+  </section>
+
+  <section>
+    <h2>Lados do campo: o peso dos alas <span class="tag">v0.13 × v0.13.1, mesmas sementes</span></h2>
+    <p class="read" id="r-sides-intro"></p>
+    <div class="block">
+      <h3>Atributos iguais nos 22 jogadores: passes decisivos + assistências por jogo</h3>
+      <div class="panel scroll"><div id="t-sides-eq"></div></div>
+    </div>
+    <div class="block">
+      <h3>Ala forte (16) × ala fraco (8) no 3-5-2: quem recebe e quem cria</h3>
+      <div class="panel scroll"><div id="t-sides-st"></div></div>
+      <p class="read" id="r-sides-st"></p>
+    </div>
+    <div class="block">
+      <h3>Clubes reais: passes decisivos + assistências por jogo, com os jogadores no lado de origem e trocados de lado</h3>
+      <div class="panel scroll"><div id="t-sides-real"></div></div>
+      <p class="read" id="r-sides-real"></p>
+    </div>
+  </section>
+
+  <section>
+    <h2>Mudança tática durante o jogo <span class="tag">reprise com a mesma semente</span></h2>
+    <p class="read" id="r-live-intro"></p>
+    <div class="two">
+      <div class="block">
+        <h3>Virada: sofreu o 1º gol, foi para o 3-4-3 ofensivo com pressão 5</h3>
+        <div class="legend"><span><span class="sw" style="background:var(--axis)"></span>sem mudança</span><span><span class="sw" style="background:var(--s1)"></span>com a mudança</span></div>
+        <div class="panel"><div id="c-cb-rate"></div></div>
+      </div>
+      <div class="block">
+        <h3>Segurar: fez o 1º gol, foi para o 5-3-2 defensivo com pressão 1</h3>
+        <div class="legend"><span><span class="sw" style="background:var(--axis)"></span>sem mudança</span><span><span class="sw" style="background:var(--s1)"></span>com a mudança</span></div>
+        <div class="panel"><div id="c-hd-rate"></div></div>
+      </div>
+    </div>
+    <p class="read" id="r-live-rate"></p>
+    <div class="block">
+      <h3>Só a tática × tática com a formação nova</h3>
+      <div class="panel scroll"><div id="t-live-var"></div></div>
+      <p class="read" id="r-live-var"></p>
+    </div>
+    <div class="block">
+      <h3>Resultado final do time que mudou</h3>
+      <div class="legend"><span><span class="sw" style="background:var(--pos)"></span>vitória</span><span><span class="sw" style="background:var(--mid);border:1px solid var(--axis)"></span>empate</span><span><span class="sw" style="background:var(--neg)"></span>derrota</span></div>
+      <div class="panel"><div id="c-live-out"></div></div>
+      <p class="read" id="r-live-out"></p>
+    </div>
+    <div class="two">
+      <div class="block">
+        <h3>Placar mudado pela mudança tática</h3>
+        <div class="panel scroll"><div id="t-live-flip"></div></div>
+      </div>
+      <div class="block">
+        <h3>Pelo minuto da mudança: pontos a mais por jogo</h3>
+        <div class="panel scroll"><div id="t-live-min"></div></div>
+      </div>
+    </div>
+    <div class="block">
+      <h3>Jogos em que a mudança virou o resultado</h3>
+      <div class="tabs" id="tabs-ex" role="group" aria-label="Cenário"></div>
+      <div class="panel scroll"><div id="t-live-ex"></div></div>
+    </div>
+    <div class="block">
+      <h3>A IA também mexe: 8.000 jogos entre clubes</h3>
+      <div class="panel scroll"><div id="t-ai"></div></div>
+      <p class="read" id="r-ai"></p>
+    </div>
+  </section>
+
+  <section>
+    <h2>Funções que decidiram jogos <span class="tag">3.000 jogos + 3.000 reprises</span></h2>
+    <p class="read" id="r-roles-intro"></p>
+    <div class="kpis" id="kpi-roles"></div>
+    <div class="block">
+      <h3>Pontos a mais por jogo ao trocar para cada função</h3>
+      <div class="legend" id="lg-roles"></div>
+      <div class="panel scroll"><div id="c-roles"></div></div>
+      <p class="read" id="r-roles"></p>
+    </div>
+    <div class="block">
+      <h3>Jogos em que a troca de função mudou o resultado e o próprio jogador participou do gol</h3>
+      <div class="panel scroll"><div id="t-roles-ex"></div></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Atributos diferentes fazem diferença?</h2>
+    <div class="two">
+      <div class="block">
+        <h3>Elencos iguais, um atributo +4 em todos os jogadores de linha</h3>
+        <div class="panel"><div id="c-attr"></div></div>
+        <p class="read" id="r-attr"></p>
+      </div>
+      <div class="block">
+        <h3>Clubes de verdade: saldo por desvio-padrão de diferença no atributo</h3>
+        <div class="panel"><div id="c-ols"></div></div>
+        <p class="read" id="r-ols"></p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Zebras <span class="tag">8.000 jogos entre clubes</span></h2>
+    <div class="block">
+      <h3>Resultado do time mais forte, por diferença de força (escala 1–20)</h3>
+      <div class="legend"><span><span class="sw" style="background:var(--pos)"></span>mais forte vence</span><span><span class="sw" style="background:var(--mid);border:1px solid var(--axis)"></span>empate</span><span><span class="sw" style="background:var(--neg)"></span>zebra: mais fraco vence</span></div>
+      <div class="panel"><div id="c-bands"></div></div>
+      <p class="read" id="r-bands"></p>
+    </div>
+    <div class="two">
+      <div class="block">
+        <h3>Chance de vitória pela diferença de força</h3>
+        <div class="panel"><div id="c-curve"></div></div>
+      </div>
+      <div class="block">
+        <h3>&nbsp;</h3>
+        <p class="read" id="r-curve"></p>
+      </div>
+    </div>
+    <div class="block">
+      <h3>Maiores zebras</h3>
+      <div class="panel scroll"><div id="t-upsets"></div></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Equilíbrio depois das correções</h2>
+    <div class="two">
+      <div class="block">
+        <h3>Formações: pontos por jogo no rodízio (elencos iguais)</h3>
+        <div class="panel"><div id="c-form"></div></div>
+        <p class="read" id="r-form"></p>
+      </div>
+      <div class="block">
+        <h3>Confronto direto: saldo da linha contra a coluna</h3>
+        <div class="legend" id="lg-mat"></div>
+        <div class="panel scroll"><div id="c-mat"></div></div>
+      </div>
+    </div>
+    <div class="block">
+      <h3>Funções: saldo contra o espelho com a função automática (8.000 jogos por função)</h3>
+      <div class="legend"><span><span class="sw" style="background:var(--mid);border:1px solid var(--axis)"></span>faixa da meta (±0,10 gol por jogo)</span><span><span class="sw" style="background:var(--axis)"></span>dentro do ruído</span><span><span class="sw" style="background:var(--pos)"></span><span class="sw" style="background:var(--neg)"></span>fora do ruído</span></div>
+      <div class="tabs" id="tabs-bal" role="group" aria-label="Posição"></div>
+      <div class="panel scroll"><div id="c-bal"></div></div>
+      <p class="read" id="r-bal"></p>
+    </div>
+  </section>
+
+  <section>
+    <h2>Errata do Raio-X: o goleiro</h2>
+    <div class="errata"><p class="read" id="r-errata"></p></div>
+    <div class="block">
+      <h3>Goleiro +4 com o geral recalculado (contra o espelho)</h3>
+      <div class="panel"><div id="c-gk"></div></div>
+      <p class="read" id="r-gk"></p>
+    </div>
+  </section>
+
+  <section>
+    <h2>Como foi medido</h2>
+    <div class="read" id="method" style="display:grid;gap:10px"></div>
+  </section>
+</div>
+<div id="tip" hidden></div>
+
+<script>
+const D = /*__DATA__*/null;
+const T = /*__TEXT__*/null;
+const $ = (s) => document.querySelector(s);
+const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const f2 = (x, d = 2) => x.toFixed(d).replace('.', ',');
+const sgn = (x, d = 2) => (x > 0 ? '+' : x < 0 ? '−' : '') + Math.abs(x).toFixed(d).replace('.', ',');
+const pct = (x, d = 0) => (x * 100).toFixed(d).replace('.', ',') + '%';
+const int = (x) => x.toLocaleString('pt-BR');
+const sig = (m, se) => Math.abs(m) >= 1.96 * se && se > 0;
+const NS = 'http://www.w3.org/2000/svg';
+const el = (tag, attrs = {}, parent) => { const n = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v); if (parent) parent.appendChild(n); return n; };
+const txt = (parent, x, y, s, attrs = {}) => { const t = el('text', { x, y, ...attrs }, parent); t.textContent = s; return t; };
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const ROLE_POS = { GK: 'Goleiro', CB: 'Zagueiros', FB: 'Laterais', WB: 'Alas', DM: 'Volante', CM: 'Meio-campistas', WM: 'Meias abertos', AM: 'Meia-atacante', W: 'Pontas', SS: 'Segundo atacante', CF: 'Centroavante' };
+const ATTR_PT = { finishing: 'Finalização', passing: 'Passe', dribbling: 'Drible', tackling: 'Desarme', marking: 'Marcação', firstTouch: 'Controle de bola', crossing: 'Cruzamento', heading: 'Cabeceio', longShots: 'Chute de longe', vision: 'Visão', composure: 'Compostura', decisions: 'Decisões', positioning: 'Posicionamento', workRate: 'Empenho', leadership: 'Liderança', aggression: 'Agressividade', pace: 'Velocidade', stamina: 'Resistência', strength: 'Força', agility: 'Agilidade', jumping: 'Impulsão', naturalFitness: 'Preparo natural', gk: 'Goleiro (geral)', reflexes: 'Reflexos', oneOnOne: 'Um contra um', handling: 'Firmeza de mãos', aerial: 'Jogo aéreo', rushingOut: 'Saída do gol', kicking: 'Reposição', all: 'Os seis juntos' };
+
+const tip = $('#tip');
+function bindTip(node, html) {
+  node.addEventListener('mousemove', (e) => { tip.innerHTML = html; tip.hidden = false; const w = tip.offsetWidth, h = tip.offsetHeight; let x = e.clientX + 14, y = e.clientY + 14; if (x + w > innerWidth - 8) x = e.clientX - w - 14; if (y + h > innerHeight - 8) y = e.clientY - h - 14; tip.style.left = x + 'px'; tip.style.top = y + 'px'; });
+  node.addEventListener('mouseleave', () => { tip.hidden = true; });
+}
+const hex = (h) => { h = h.replace('#', ''); return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)); };
+const lin = (c) => { c /= 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
+const unl = (c) => Math.round(255 * (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055));
+function mix(a, b, t) { const A = hex(a).map(lin), B = hex(b).map(lin); return '#' + A.map((v, i) => unl(v + (B[i] - v) * t).toString(16).padStart(2, '0')).join(''); }
+function divColor(v, max) { const t = Math.max(-1, Math.min(1, v / max)); return t >= 0 ? mix(css('--mid'), css('--pos'), Math.sqrt(t)) : mix(css('--mid'), css('--neg'), Math.sqrt(-t)); }
+const lum = (h) => { const [r, g, b] = hex(h).map(lin); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+const onFill = (h) => (lum(h) > 0.32 ? '#0b0b0b' : '#ffffff');
+function niceTicks(lo, hi, n) { const span = hi - lo, step0 = span / n, mag = 10 ** Math.floor(Math.log10(step0)); const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((s) => s >= step0); const out = []; for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) out.push(Math.round(v / step) * step); return out; }
+
+/** barras horizontais centradas no zero com IC 95%; band = faixa sombreada (meta) */
+function forest(host, items, opt = {}) {
+  host.innerHTML = '';
+  const lw = opt.lw ?? 150, W = opt.w ?? 520, rh = opt.rh ?? 24, top = 12, rw = opt.rw ?? 64, td = opt.td ?? 2;
+  const max = opt.max ?? Math.max(0.05, ...items.map((i) => Math.abs(i.m) + 1.96 * i.se)) * 1.1;
+  const H = top + items.length * rh + 24;
+  const s = el('svg', { viewBox: `0 0 ${W} ${H}`, width: W, role: 'img', 'aria-label': opt.label ?? '' }, host);
+  const x0 = lw + (W - lw - rw) / 2, sc = (W - lw - rw) / 2 / max;
+  if (opt.band) el('rect', { x: x0 - opt.band * sc, y: top - 4, width: 2 * opt.band * sc, height: items.length * rh + 6, fill: css('--mid') }, s);
+  niceTicks(-max, max, 4).forEach((t) => { const x = x0 + t * sc; el('line', { x1: x, x2: x, y1: top - 4, y2: H - 20, stroke: t === 0 ? css('--axis') : css('--grid'), 'stroke-width': 1 }, s); txt(s, x, H - 6, t === 0 ? '0' : sgn(t, td), { 'text-anchor': 'middle', class: 't-mut' }); });
+  items.forEach((it, i) => {
+    const y = top + i * rh + rh / 2, ok = sig(it.m, it.se);
+    const col = !ok ? css('--axis') : it.m > 0 ? css('--pos') : css('--neg');
+    txt(s, lw - 10, y + 4, it.label, { 'text-anchor': 'end', class: 't-ink', 'font-weight': it.bold ? 600 : 400 });
+    const xa = x0 + Math.min(0, it.m) * sc, w = Math.max(2, Math.abs(it.m) * sc);
+    el('rect', { x: xa, y: y - 6, width: w, height: 12, rx: 3, fill: col }, s);
+    el('line', { x1: x0 + Math.max(-max, it.m - 1.96 * it.se) * sc, x2: x0 + Math.min(max, it.m + 1.96 * it.se) * sc, y1: y, y2: y, stroke: css('--ink'), 'stroke-width': 1.2, opacity: 0.6 }, s);
+    txt(s, W - rw + 8, y + 4, sgn(it.m, td), { class: ok ? 't-ink' : 't-mut', 'font-weight': ok ? 600 : 400 });
+    bindTip(el('rect', { x: 0, y: y - rh / 2, width: W, height: rh, class: 'hit' }, s), it.tip ?? `<b>${esc(it.label)}</b><br>${sgn(it.m, td)} ± ${f2(1.96 * it.se, td)} (IC 95%)`);
+  });
+}
+/** barra empilhada de 100% (vitória, empate, derrota) por linha */
+function stack(host, rows, opt = {}) {
+  host.innerHTML = '';
+  const lw = opt.lw ?? 170, W = opt.w ?? 640, rh = opt.rh ?? 30, top = 4, H = top + rows.length * rh + 4;
+  const s = el('svg', { viewBox: `0 0 ${W} ${H}`, width: W, role: 'img', 'aria-label': opt.label ?? '' }, host);
+  const bw = W - lw - 8, cols = [css('--pos'), css('--mid'), css('--neg')];
+  rows.forEach((r, i) => {
+    const y = top + i * rh;
+    txt(s, lw - 10, y + rh / 2 + 4, r.label, { 'text-anchor': 'end', class: 't-ink', 'font-weight': r.bold ? 600 : 400 });
+    let x = lw;
+    r.v.forEach((v, k) => {
+      const w = v * bw; if (w <= 0) return;
+      const fill = cols[k];
+      el('rect', { x: x + (k ? 1 : 0), y: y + 4, width: Math.max(0, w - (k ? 1 : 0) - (k < 2 ? 1 : 0)), height: rh - 8, rx: 3, fill, ...(k === 1 ? { stroke: css('--axis'), 'stroke-width': 0.5 } : {}) }, s);
+      if (w > 34) { const t = txt(s, x + w / 2, y + rh / 2 + 4, pct(v), { 'text-anchor': 'middle', 'font-weight': 600 }); t.style.fill = onFill(fill); }
+      x += w;
+    });
+    bindTip(el('rect', { x: 0, y, width: W, height: rh, class: 'hit' }, s), r.tip);
+  });
+}
+function table(host, head, rows) {
+  host.innerHTML = `<table><thead><tr>${head.map((h) => `<th class="${h.num ? 'num' : ''}">${h.t}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c, j) => `<td class="${head[j].num ? 'num' : ''}${head[j].wrap ? ' wrapcell' : ''}">${c}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+}
+const memo = (k, d) => { try { return localStorage.getItem(k) || d; } catch { return d; } };
+const keep = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
+
+function render() {
+  const C = D.clubs, CB = D.comeback, HD = D.hold, R = D.roles, S = D.synth;
+  const base = C.n + CB.n + HD.n + R.n + S.n;
+  const attrN = D.attr.reduce((t, a) => t + a.n, 0), gkN = D.gk.reduce((t, a) => t + a.n, 0);
+  $('#meta').innerHTML = `<span>${int(base)} partidas-base</span><span>${int(CB.n + HD.n + R.n + D.comebackTac.n + D.holdTac.n)} reprises contrafactuais</span><span>${int(attrN + gkN)} partidas de atributos</span><span>${int((D.balance.length + Object.keys(D.balanceRef || {}).length) * 8000)} partidas de equilíbrio das funções</span><span>${T.date}</span>`;
+  $('#findings').innerHTML = T.findings.map((f) => `<li><p>${f}</p></li>`).join('');
+  const upRate = C.totalUpsets / C.decisive;
+  const kpi = (lbl, val, sub) => `<div class="panel kpi"><span class="k-lbl">${lbl}</span><span class="k-val">${val}</span><span class="k-sub">${sub}</span></div>`;
+  $('#kpis').innerHTML = [
+    kpi('Zebras', pct(upRate, 1), `o mais fraco venceu ${int(C.totalUpsets)} de ${int(C.decisive)} jogos com diferença de força`),
+    kpi('Função decidiu', pct(R.changed / R.n, 1), `dos jogos mudaram de resultado com a troca de uma função`),
+    kpi('Virada tática', sgn(CB.pts.diff), `pontos por jogo com o ataque total depois de sofrer o gol`),
+    kpi('Segurar a vantagem', sgn(HD.pts.diff), `pontos por jogo com a retranca depois de fazer o gol`),
+  ].join('');
+
+  // ---------- lados ----------
+  const SD = D.sides, POSN = { LB: 'Laterais', LM: 'Meias abertos', LWB: 'Alas', LW: 'Pontas' };
+  $('#r-sides-intro').innerHTML = T.sidesIntro;
+  const lr = (l, r) => `${f2(l)} × ${f2(r)}`, lr1 = (l, r) => `${f2(l, 1)} × ${f2(r, 1)}`;
+  const ratio = (l, r) => (r > 0 ? f2(l / r) + '×' : '—');
+  table($('#t-sides-eq'), [{ t: 'Formação' }, { t: 'Par' }, { t: 'v0.13: esquerdo × direito', num: true }, { t: 'Razão', num: true }, { t: 'v0.13.1: esquerdo × direito', num: true }, { t: 'Razão', num: true }],
+    SD.newSynth.equal.map((n, i) => { const o = SD.oldSynth.equal[i]; return [n.f, POSN[n.l] ?? n.l, lr(o.lc, o.rc), ratio(o.lc, o.rc), lr(n.lc, n.rc), ratio(n.lc, n.rc)]; }));
+  const sideName = { LWB: 'esquerda', RWB: 'direita' };
+  table($('#t-sides-st'), [{ t: 'Ala forte na' }, { t: 'v0.13: passes forte × fraco', num: true }, { t: 'criadas forte × fraco', num: true }, { t: 'v0.13.1: passes forte × fraco', num: true }, { t: 'criadas forte × fraco', num: true }],
+    SD.newSynth.strong.map((n, i) => { const o = SD.oldSynth.strong[i]; return [sideName[n.strong], lr1(o.sp, o.wp), lr(o.sc, o.wc), lr1(n.sp, n.wp), lr(n.sc, n.wc)]; }));
+  $('#r-sides-st').innerHTML = T.sidesStrong;
+  // vantagem do lado esquerdo: média do mesmo par jogando no lado de origem e trocado (o jogador sai da conta)
+  const lean = (a, b, l, r) => ((a[l].created + b[l].created) / (a[r].created + b[r].created) - 1);
+  table($('#t-sides-real'), [{ t: 'Par' }, { t: 'v0.13 origem', num: true }, { t: 'v0.13 trocados', num: true }, { t: 'Lado esquerdo', num: true }, { t: 'v0.13.1 origem', num: true }, { t: 'v0.13.1 trocados', num: true }, { t: 'Lado esquerdo', num: true }],
+    [['LB', 'RB'], ['LWB', 'RWB'], ['LM', 'RM'], ['LW', 'RW']].map(([l, r]) => [POSN[l], lr(SD.oldReal[l].created, SD.oldReal[r].created), lr(SD.oldSwap[l].created, SD.oldSwap[r].created), sgn(lean(SD.oldReal, SD.oldSwap, l, r) * 100, 0) + '%',
+      lr(SD.newReal[l].created, SD.newReal[r].created), lr(SD.newSwap[l].created, SD.newSwap[r].created), sgn(lean(SD.newReal, SD.newSwap, l, r) * 100, 0) + '%']));
+  $('#r-sides-real').innerHTML = T.sidesReal;
+
+  // ---------- tática ao vivo ----------
+  $('#r-live-intro').innerHTML = T.liveIntro;
+  const rateChart = (host, L) => {
+    host.innerHTML = '';
+    const M = [['shots', 'Finalizações a favor', 1], ['xg', 'xG a favor', 2], ['shotsAg', 'Finalizações contra', 1], ['xgAg', 'xG contra', 2]];
+    const W = 460, rh = 40, lw = 150, top = 6, H = top + M.length * rh + 24;
+    const s = el('svg', { viewBox: `0 0 ${W} ${H}`, width: W, role: 'img', 'aria-label': 'Ritmo depois da mudança' }, host);
+    // índice: sem mudança = 100% em cada linha (finalizações e xG têm escalas diferentes)
+    const lo = 0.5, hi = 1.7, X = (v) => lw + (v - lo) / (hi - lo) * (W - lw - 60);
+    [0.5, 0.75, 1, 1.25, 1.5].forEach((t) => { el('line', { x1: X(t), x2: X(t), y1: top, y2: H - 20, stroke: t === 1 ? css('--axis') : css('--grid') }, s); txt(s, X(t), H - 6, Math.round(t * 100) + '%', { 'text-anchor': 'middle', class: 't-mut' }); });
+    M.forEach(([k, lbl, d], i) => {
+      const [b, a] = L.rate[k], y = top + i * rh + rh / 2, r = L.ratio[k];
+      txt(s, lw - 10, y + 4, lbl, { 'text-anchor': 'end', class: 't-ink' });
+      el('line', { x1: X(Math.min(1, r)), x2: X(Math.max(1, r)), y1: y, y2: y, stroke: css('--axis'), 'stroke-width': 2 }, s);
+      el('circle', { cx: X(1), cy: y, r: 6, fill: css('--axis'), stroke: css('--surface'), 'stroke-width': 2 }, s);
+      el('circle', { cx: X(r), cy: y, r: 6, fill: css('--s1'), stroke: css('--surface'), 'stroke-width': 2 }, s);
+      txt(s, X(Math.max(1, r)) + 12, y + 4, `${r >= 1 ? '+' : '−'}${Math.round(Math.abs(r - 1) * 100)}%`, { class: 't-ink', 'font-weight': 600 });
+      bindTip(el('rect', { x: 0, y: y - rh / 2, width: W, height: rh, class: 'hit' }, s), `<b>${lbl}</b> por 90 minutos depois do gol<br>sem mudança: ${f2(b, d)}<br>com a mudança: ${f2(a, d)}<br>no total dos ${int(L.n)} jogos: ×${f2(r)}`);
+    });
+  };
+  rateChart($('#c-cb-rate'), CB); rateChart($('#c-hd-rate'), HD);
+  $('#r-live-rate').innerHTML = T.liveRate;
+  { const r = (x) => `${x >= 1 ? '+' : '−'}${Math.round(Math.abs(x - 1) * 100)}%`;
+    table($('#t-live-var'), [{ t: 'Mudança depois do gol' }, { t: 'Finalizações', num: true }, { t: 'xG a favor', num: true }, { t: 'Finaliz. contra', num: true }, { t: 'xG contra', num: true }, { t: 'Pontos/jogo', num: true }],
+      [['Virada: ofensiva, pressão 5 e 3-4-3', CB], ['Virada: ofensiva e pressão 5 (fica no 4-2-3-1)', D.comebackTac], ['Segurar: defensiva, pressão 1 e 5-3-2', HD], ['Segurar: defensiva e pressão 1 (fica no 4-2-3-1)', D.holdTac]]
+        .map(([nm, L]) => [nm, r(L.ratio.shots), r(L.ratio.xg), r(L.ratio.shotsAg), r(L.ratio.xgAg), `<b>${sgn(L.pts.diff)}</b> <span class="seed">± ${f2(1.96 * L.pts.se)}</span>`])); }
+  $('#r-live-var').innerHTML = T.liveVar;
+  const out = (L, k) => [L.outcomes[k].V, L.outcomes[k].E, L.outcomes[k].D];
+  const otip = (L, k, nm) => `<b>${nm}</b><br>V/E/D ${pct(L.outcomes[k].V, 1)} / ${pct(L.outcomes[k].E, 1)} / ${pct(L.outcomes[k].D, 1)}<br>${f2(L.pts[k])} pontos por jogo · gols ${f2(k === 'base' ? L.goals.gfB : L.goals.gfA)} × ${f2(k === 'base' ? L.goals.gaB : L.goals.gaA)}`;
+  stack($('#c-live-out'), [
+    { label: 'Virada · sem mudança', v: out(CB, 'base'), tip: otip(CB, 'base', 'Virada, sem mudança') },
+    { label: 'Virada · com a mudança', v: out(CB, 'alt'), bold: true, tip: otip(CB, 'alt', 'Virada, com a mudança') },
+    { label: 'Segurar · sem mudança', v: out(HD, 'base'), tip: otip(HD, 'base', 'Segurar, sem mudança') },
+    { label: 'Segurar · com a mudança', v: out(HD, 'alt'), bold: true, tip: otip(HD, 'alt', 'Segurar, com a mudança') },
+  ], { label: 'Resultado final' });
+  $('#r-live-out').innerHTML = T.liveOut;
+  table($('#t-live-flip'), [{ t: 'Cenário' }, { t: 'Jogos', num: true }, { t: 'Placar mudou', num: true }, { t: 'Para melhor', num: true }, { t: 'Para pior', num: true }, { t: 'Pontos/jogo', num: true }],
+    [['Virada', CB], ['Segurar', HD]].map(([nm, L]) => [nm, int(L.n), `${int(L.changed)} (${pct(L.changed / L.n, 1)})`, int(L.better), int(L.worse), `${sgn(L.pts.diff)} ± ${f2(1.96 * L.pts.se)}`]));
+  table($('#t-live-min'), [{ t: 'Minuto da mudança' }, { t: 'Virada', num: true }, { t: 'Segurar', num: true }],
+    CB.byMin.map((b, i) => { const h = HD.byMin[i]; const c = (x) => `${sgn(x.dpts)} <span class="seed">± ${f2(1.96 * x.se)} · ${int(x.n)} jogos</span>`; return [b.label, c(b), c(h)]; }));
+  const tabsEx = $('#tabs-ex'); tabsEx.innerHTML = '';
+  let ex = memo('bt-ex', 'comeback');
+  const drawEx = () => {
+    [...tabsEx.children].forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.k === ex)));
+    const L = ex === 'comeback' ? CB : HD;
+    table($('#t-live-ex'), [{ t: 'Semente' }, { t: 'Gol aos', num: true }, { t: 'Placar sem mudança', num: true }, { t: 'Com a mudança', num: true }],
+      L.examples.map((e) => [`<code>${esc(e.seed)}</code>`, `${e.minute}'`, e.base, `<b>${e.alt}</b>`]));
+    keep('bt-ex', ex);
+  };
+  [['comeback', 'Virada'], ['hold', 'Segurar']].forEach(([k, nm]) => { const b = document.createElement('button'); b.type = 'button'; b.dataset.k = k; b.textContent = nm; b.onclick = () => { ex = k; drawEx(); }; tabsEx.appendChild(b); });
+  drawEx();
+  const A = C.ai;
+  table($('#t-ai'), [{ t: 'Situação quando a IA mexeu' }, { t: 'Vezes', num: true }, { t: 'Gols a favor depois', num: true }, { t: 'Gols contra depois', num: true }, { t: 'Empatou ou virou', num: true }],
+    [['Perdendo (ofensiva; aos 70\' troca a formação)', int(A.trailing.n), f2(A.trailing.gf), f2(A.trailing.ga), `${int(A.trailing.equalized)} (${pct(A.trailing.equalized / A.trailing.n, 1)})`],
+     ['Vencendo por um no fim (defensiva)', int(A.leading.n), f2(A.leading.gf), f2(A.leading.ga), '—']]);
+  $('#r-ai').innerHTML = T.ai;
+
+  // ---------- funções ----------
+  $('#r-roles-intro').innerHTML = T.rolesIntro;
+  $('#kpi-roles').innerHTML = [
+    kpi('Resultado mudou', int(R.changed), `de ${int(R.n)} jogos (${pct(R.changed / R.n, 1)})`),
+    kpi('Para melhor × pior', `${int(R.better)} × ${int(R.worse)}`, `saldo médio ${sgn(R.dptsAll)} ± ${f2(1.96 * R.seAll)} ponto por jogo`),
+    kpi('Com o jogador no lance', int(R.involved), `jogos em que ele fez ou deu um gol a mais ou a menos`),
+  ].join('');
+  const newSet = new Set(D.balance.filter((b) => b.isNew).map((b) => b.id));
+  $('#lg-roles').innerHTML = `<span><span class="sw" style="background:var(--pos)"></span><span class="sw" style="background:var(--neg)"></span>fora do ruído (IC 95%)</span><span><span class="sw" style="background:var(--axis)"></span>dentro do ruído</span><span><b>negrito</b> = função nova da v0.13 · entre parênteses, quantas trocas</span>`;
+  forest($('#c-roles'), R.perRole.map((p) => ({ label: `${p.name} (${p.n})`, m: p.dpts, se: p.se, bold: newSet.has(p.id),
+    tip: `<b>${esc(p.name)}</b>${newSet.has(p.id) ? ' (nova)' : ''}<br>${sgn(p.dpts)} ± ${f2(1.96 * p.se)} ponto por jogo · ${int(p.n)} trocas<br>resultado mudou em ${int(p.changed)}<br>no jogador: finalizações ${sgn(p.d.sh)} · decisivos ${sgn(p.d.kp)} · passes ${sgn(p.d.pa, 1)} · desarmes + int. ${sgn(p.d.tk)} · nota ${sgn(p.d.rt)}` })), { lw: 230, w: 640, max: 1, label: 'Efeito da troca de função' });
+  $('#r-roles').innerHTML = T.roles;
+  table($('#t-roles-ex'), [{ t: 'Semente' }, { t: 'Jogador', wrap: true }, { t: 'Troca', wrap: true }, { t: 'Placar', num: true }, { t: 'Gols + assist.', num: true }],
+    R.examples.map((e) => [`<code>${esc(e.seed)}</code>`, `${esc(e.player)} <span class="seed">${esc(e.slot)} · ${esc(e.club)}</span>`, `${esc(e.from)} → <b>${esc(e.to)}</b>`, `${e.base} → <b>${e.alt}</b>`, e.ga]));
+
+  // ---------- atributos ----------
+  forest($('#c-attr'), D.attr.map((a) => ({ label: ATTR_PT[a.attr] ?? a.attr, m: a.gd, se: a.se, tip: `<b>${ATTR_PT[a.attr] ?? a.attr} +4</b> nos dez de linha<br>saldo ${sgn(a.gd)} ± ${f2(1.96 * a.se)} por jogo · ${int(a.n)} jogos` })), { lw: 140, w: 470, label: 'Atributo +4' });
+  $('#r-attr').innerHTML = T.attr;
+  forest($('#c-ols'), C.attrs.map((a) => ({ label: ATTR_PT[a.key] ?? a.key, m: a.beta, se: a.se, tip: `<b>${ATTR_PT[a.key] ?? a.key}</b><br>${sgn(a.beta)} ± ${f2(1.96 * a.se)} de saldo por desvio-padrão (${f2(a.sd, 1)} pontos) de diferença, com os outros atributos fixos` })), { lw: 140, w: 470, label: 'Regressão nos clubes' });
+  $('#r-ols').innerHTML = T.ols;
+
+  // ---------- zebras ----------
+  const bandLbl = (b) => b.label.split('–').map((v) => v.endsWith('+') ? f2(+v.slice(0, -1) / 5, 1) + '+' : f2(+v / 5, 1)).join('–');
+  stack($('#c-bands'), C.bands.map((b) => ({ label: `${bandLbl(b)} · ${int(b.n)} jogos`, v: [b.strong, b.draw, b.upset], tip: `<b>Diferença ${bandLbl(b)}</b> (escala 1–20; ${b.label} na escala 0–100 do motor)<br>mais forte vence ${pct(b.strong, 1)} · empate ${pct(b.draw, 1)} · zebra ${pct(b.upset, 1)}<br>${int(b.n)} jogos; o mais forte jogou em casa em ${pct(b.strongHome)}` })), { lw: 150, label: 'Zebras por faixa' });
+  $('#r-bands').innerHTML = T.bands;
+  { const host = $('#c-curve'); host.innerHTML = ''; const P = C.curve; const W = 460, H = 260, l = 44, r = 16, t = 12, b = 40;
+    const s = el('svg', { viewBox: `0 0 ${W} ${H}`, width: W, role: 'img', 'aria-label': 'Vitória pela diferença de força' }, host);
+    const g0 = P[0].gap, g1 = P[P.length - 1].gap, X = (g) => l + (g - g0) / (g1 - g0) * (W - l - r), Y = (v) => t + (1 - v) * (H - t - b);
+    [0, 0.25, 0.5, 0.75, 1].forEach((v) => { el('line', { x1: l, x2: W - r, y1: Y(v), y2: Y(v), stroke: css('--grid') }, s); txt(s, l - 8, Y(v) + 4, pct(v), { 'text-anchor': 'end', class: 't-mut' }); });
+    P.forEach((p) => { if (p.gap % 4 === 0) txt(s, X(p.gap), H - b + 18, (p.gap > 0 ? '+' : p.gap < 0 ? '−' : '') + f2(Math.abs(p.gap) / 5, 1), { 'text-anchor': 'middle', class: 't-mut' }); });
+    txt(s, (l + W - r) / 2, H - 4, 'força do time menos a do adversário (escala 1–20)', { 'text-anchor': 'middle', class: 't-mut' });
+    el('path', { d: P.map((p, i) => (i ? 'L' : 'M') + X(p.gap) + ' ' + Y(p.win)).join(' '), fill: 'none', stroke: css('--s1'), 'stroke-width': 2 }, s);
+    P.forEach((p) => { el('circle', { cx: X(p.gap), cy: Y(p.win), r: 4, fill: css('--s1'), stroke: css('--surface'), 'stroke-width': 2 }, s);
+      bindTip(el('rect', { x: X(p.gap) - 12, y: t, width: 24, height: H - t - b, class: 'hit' }, s), `<b>Diferença ${sgn(p.gap / 5, 1)}</b> (${sgn(p.gap, 0)} na escala 0–100)<br>vitória ${pct(p.win, 1)} · saldo ${sgn(p.gd)}<br>${int(p.n)} jogos`); }); }
+  $('#r-curve').innerHTML = T.curve;
+  table($('#t-upsets'), [{ t: 'Zebra', wrap: true }, { t: 'Contra', wrap: true }, { t: 'Diferença', num: true }, { t: 'Placar', num: true }, { t: 'xG', num: true }],
+    C.upsets.map((u) => [`<b>${esc(u.weak)}</b> <span class="seed">${esc(u.wl)}${u.weakHome ? ' · em casa' : ''}</span>`, `${esc(u.strong)} <span class="seed">${esc(u.sl)}</span><br><code>${esc(u.seed)}</code>`, f2(u.gap / 5, 1), u.score, u.xg.replace(/\./g, ',')]));
+
+  // ---------- equilíbrio ----------
+  { const F = S.form, host = $('#c-form'); host.innerHTML = ''; const W = 460, rh = 28, lw = 70, top = 6, H = top + F.length * rh + 24;
+    const s = el('svg', { viewBox: `0 0 ${W} ${H}`, width: W, role: 'img', 'aria-label': 'Pontos por formação' }, host);
+    const lo = Math.min(...F.map((f) => f.ppg - 2 * f.se)) - 0.03, hi = Math.max(...F.map((f) => f.ppg + 2 * f.se)) + 0.03, X = (v) => lw + (v - lo) / (hi - lo) * (W - lw - 70);
+    niceTicks(lo, hi, 4).forEach((t) => { el('line', { x1: X(t), x2: X(t), y1: top, y2: H - 20, stroke: css('--grid') }, s); txt(s, X(t), H - 6, f2(t, 2), { 'text-anchor': 'middle', class: 't-mut' }); });
+    F.forEach((f, i) => { const y = top + i * rh + rh / 2; txt(s, lw - 10, y + 4, f.id, { 'text-anchor': 'end', class: 't-ink', 'font-weight': 600 });
+      el('line', { x1: X(f.ppg - 1.96 * f.se), x2: X(f.ppg + 1.96 * f.se), y1: y, y2: y, stroke: css('--axis'), 'stroke-width': 2 }, s);
+      el('circle', { cx: X(f.ppg), cy: y, r: 6, fill: css('--s1'), stroke: css('--surface'), 'stroke-width': 2 }, s);
+      txt(s, X(f.ppg + 1.96 * f.se) + 10, y + 4, f2(f.ppg), { class: 't-ink' });
+      bindTip(el('rect', { x: 0, y: y - rh / 2, width: W, height: rh, class: 'hit' }, s), `<b>${f.id}</b><br>${f2(f.ppg)} ± ${f2(1.96 * f.se)} pontos por jogo<br>gols ${f2(f.gf)} × ${f2(f.ga)} · ${int(f.n)} jogos`); }); }
+  $('#r-form').innerHTML = T.form;
+  { const ids = S.ids, host = $('#c-mat'); host.innerHTML = ''; const cw = 60, ch = 28, lw = 64, th = 30, W = lw + ids.length * cw + 4, H = th + ids.length * ch + 4, mx = 0.5;
+    $('#lg-mat').innerHTML = `<span>${sgn(-mx, 1)}</span><span class="ramp" style="background:linear-gradient(90deg, ${divColor(-mx, mx)}, ${css('--mid')}, ${divColor(mx, mx)})"></span><span>${sgn(mx, 1)} gol por jogo</span><span class="note">cerca de 70 jogos por célula: diferenças até ±0,4 cabem no ruído</span>`;
+    const s = el('svg', { viewBox: `0 0 ${W} ${H}`, width: W, role: 'img', 'aria-label': 'Confronto entre formações' }, host);
+    ids.forEach((c, j) => txt(s, lw + j * cw + cw / 2, th - 10, c, { 'text-anchor': 'middle', class: 't-ink', 'font-weight': 600 }));
+    S.matrix.forEach((row, i) => { txt(s, lw - 8, th + i * ch + ch / 2 + 4, row.id, { 'text-anchor': 'end', class: 't-ink', 'font-weight': 600 });
+      row.row.forEach((v, j) => { const x = lw + j * cw, y = th + i * ch; if (v === null) { el('rect', { x: x + 1, y: y + 1, width: cw - 2, height: ch - 2, rx: 3, fill: 'none', stroke: css('--grid'), 'stroke-dasharray': '2 3' }, s); return; }
+        const fill = divColor(v, mx); el('rect', { x: x + 1, y: y + 1, width: cw - 2, height: ch - 2, rx: 3, fill }, s);
+        const t = txt(s, x + cw / 2, y + ch / 2 + 4, sgn(v), { 'text-anchor': 'middle', 'font-weight': 600 }); t.style.fill = onFill(fill);
+        bindTip(el('rect', { x, y, width: cw, height: ch, class: 'hit' }, s), `<b>${row.id} × ${ids[j]}</b><br>saldo ${sgn(v)} por jogo para ${row.id}`); }); }); }
+  const tabsB = $('#tabs-bal'); tabsB.innerHTML = '';
+  const posKeys = [...new Set(D.balance.map((b) => b.pos))];
+  let cur = memo('bt-bal', 'FB'); if (!posKeys.includes(cur)) cur = posKeys[0];
+  const drawBal = () => {
+    [...tabsB.children].forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.k === cur)));
+    const items = D.balance.filter((b) => b.pos === cur).sort((a, b) => b.gd - a.gd);
+    const host = $('#c-bal'); host.innerHTML = '';
+    const box = document.createElement('div'); box.style.display = 'grid'; box.style.gap = '14px'; host.appendChild(box);
+    const fh = document.createElement('div'); box.appendChild(fh);
+    forest(fh, items.map((b) => ({ label: b.name, m: b.gd, se: b.se, bold: b.isNew, tip: `<b>${esc(b.name)}</b>${b.isNew ? ' (nova)' : ''}<br>saldo ${sgn(b.gd, 3)} ± ${f2(1.96 * b.se, 3)} relativo à referência da posição<br>${Math.abs(b.gd) <= 0.1 ? 'dentro da meta de ±0,10' : 'fora da meta de ±0,10'}` })), { lw: 200, w: 600, max: 0.3, band: 0.1, td: 2, label: 'Equilíbrio das funções' });
+    const cols = [['shots', 'Finaliz.', 2], ['goals', 'Gols', 2], ['passes', 'Passes', 1], ['keyPasses', 'Decisivos', 2], ['tackles', 'Desarmes', 2], ['interceptions', 'Intercept.', 2]];
+    const tb = document.createElement('div'); box.appendChild(tb);
+    table(tb, [{ t: `Por jogador, por jogo · ${ROLE_POS[cur] ?? cur}` }, ...cols.map((c) => ({ t: c[1], num: true }))],
+      items.map((b) => [`${esc(b.name)}${b.isNew ? '<span class="newtag">nova</span>' : ''}`, ...cols.map(([k, , d]) => (b.pl && b.pl[k] !== undefined ? f2(b.pl[k], d) : '—'))]));
+    keep('bt-bal', cur);
+  };
+  for (const k of posKeys) { const b = document.createElement('button'); b.type = 'button'; b.dataset.k = k; b.textContent = ROLE_POS[k] ?? k; b.onclick = () => { cur = k; drawBal(); }; tabsB.appendChild(b); }
+  drawBal();
+  $('#r-bal').innerHTML = T.bal;
+
+  // ---------- goleiro ----------
+  $('#r-errata').innerHTML = T.errata;
+  forest($('#c-gk'), D.gk.slice().sort((a, b) => b.gd - a.gd).map((g) => ({ label: ATTR_PT[g.attr] ?? g.attr, m: g.gd, se: g.se, bold: g.attr === 'all', tip: `<b>${ATTR_PT[g.attr] ?? g.attr} +4</b> (geral recalculado: ${g.comp})<br>saldo ${sgn(g.gd)} ± ${f2(1.96 * g.se)} por jogo<br>gols sofridos ${f2(g.ga)} · defesas ${f2(g.saves, 1)} por jogo` })), { lw: 140, w: 470, label: 'Atributos do goleiro' });
+  $('#r-gk').innerHTML = T.gk;
+  $('#method').innerHTML = T.method.map((m) => `<p>${m}</p>`).join('');
+}
+render();
+const mq = matchMedia('(prefers-color-scheme: dark)'); mq.addEventListener?.('change', render);
+new MutationObserver(render).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+</script>

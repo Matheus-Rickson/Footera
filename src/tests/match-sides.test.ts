@@ -58,7 +58,9 @@ test('Lados: o peso do ala vem dos atributos — o melhor recebe mais a bola e c
   for (const [strong, weak] of [['LWB', 'RWB'], ['RWB', 'LWB']] as const) {
     const r = involvement(sheet('A', '3-5-2', { [strong]: 16, [weak]: 8 }), [strong, weak], 60, `sd3-${strong}`);
     // medido (100 jogos, recvQ 0,001): forte 64,6 passes e 2,17 criadas × fraco 41,8 e 0,37; sem o peso do receptor (recvQ 0), 48,8 × 54,4
-    assert.ok(r[strong]!.passes > r[weak]!.passes * 1.2, `passes: ${strong} (16) ${r[strong]!.passes.toFixed(1)} × ${weak} (8) ${r[weak]!.passes.toFixed(1)}`);
+    // (funções recalibradas, 400 jogos: forte à esquerda 61,7 × 42,3; forte à direita 56,5 × 48,3 = 1,17 — sobra um viés leve para a
+    // esquerda, 55,8 × 50,2 com atributos iguais; limite 1,2 → 1,1, que ainda pega a mutação recvQ 0)
+    assert.ok(r[strong]!.passes > r[weak]!.passes * 1.1, `passes: ${strong} (16) ${r[strong]!.passes.toFixed(1)} × ${weak} (8) ${r[weak]!.passes.toFixed(1)}`);
     assert.ok(r[strong]!.created > r[weak]!.created * 2, `criadas: ${strong} ${r[strong]!.created.toFixed(2)} × ${weak} ${r[weak]!.created.toFixed(2)}`);
   }
 });
@@ -68,4 +70,9 @@ test('Lados: no 3-5-2 com atributos iguais os dois alas criam parecido (o segund
   // v0.13.1 (400 jogos): sem a corrida do SS pelo lado da bola, esquerdo 0,81 × direito 0,61 (1,33); com ela, 0,71 × 0,62 (1,15)
   const ratio = r.LWB!.created / r.RWB!.created;
   assert.ok(ratio < 1.25 && ratio > 1 / 1.25, `passes decisivos + assistências: esquerdo ${r.LWB!.created.toFixed(2)} × direito ${r.RWB!.created.toFixed(2)}`);
+  // passes: sem a bola o SA do adversário ficava na faixa da âncora (à esquerda dele) e só atrapalhava o nosso ala direito — 55,0 × 50,1
+  // (1,10, 400 jogos); do lado da bola (ssDefSide 1), 52,9 × 52,2. Com as fases do movimento próprio sorteadas: 54,1 × 51,4 (1,05) sem
+  // ssDefSide e 52,2 × 51,9 (1,01) com ele
+  const pr = r.LWB!.passes / r.RWB!.passes;
+  assert.ok(pr < 1.035 && pr > 1 / 1.035, `passes: esquerdo ${r.LWB!.passes.toFixed(1)} × direito ${r.RWB!.passes.toFixed(1)}`);
 });

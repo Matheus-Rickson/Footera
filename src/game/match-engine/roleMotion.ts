@@ -70,7 +70,8 @@ export function roleMotion(role: RoleDef, pos: Position): RoleMotion {
     action = pt(ax, ay);
     ball = { from: action, to: pt(90, 50 - side * 4), t0: 0.5, t1: 0.68, air: true };
     tags.push('Vai à linha de fundo e cruza');
-  } else if (shoot >= 1.15) {
+  } else if (shoot >= 1.15 || (wide && shoot > 1 && cross < 1)) {
+    // (v0.13.1: o Ponta Invertido ficou com shoot 1,05 no equilíbrio das funções; quem parte do lado, chuta mais e cruza menos corta para dentro)
     // chega à área para finalizar (de fora para dentro, se parte do lado)
     ax = Math.max(ax, 82); ay = wide ? 50 + side * 14 : base.y + (50 - base.y) * 0.6;
     action = pt(ax, ay);

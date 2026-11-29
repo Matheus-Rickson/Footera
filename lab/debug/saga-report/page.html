@@ -1,0 +1,490 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Saga de 36 temporadas</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600&display=swap">
+<style>
+/* Relatório de uma carreira simulada por 36 temporadas: uma coluna, cada seção responde a um item do pedido. */
+:root {
+  --bg: #f5f7f4; --surface: #fcfdfb; --ink: #0c0d0c; --ink-2: #4f524e; --muted: #7a7d77;
+  --grid: #e0e3dc; --axis: #c0c4ba; --ring: rgba(12,13,12,0.10);
+  --pos: #2a78d6; --neg: #e34948; --mid: #eceee9; --accent: #1f6f4a;
+  --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a;
+  --s1-soft: rgba(42,120,214,0.16); --s2-soft: rgba(235,104,52,0.16); --s3-soft: rgba(27,175,122,0.18);
+  --display: "Barlow Condensed", "Arial Narrow", system-ui, sans-serif;
+  --body: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0e110f; --surface: #181b19; --ink: #eff1ec; --ink-2: #c1c5bc; --muted: #8d9189;
+  --grid: #2a2e2b; --axis: #3a3f3b; --ring: rgba(255,255,255,0.10);
+  --pos: #3987e5; --neg: #e66767; --mid: #353a36; --accent: #4fbf8a;
+  --s1: #3987e5; --s2: #d95926; --s3: #199e70;
+  --s1-soft: rgba(57,135,229,0.24); --s2-soft: rgba(217,89,38,0.24); --s3-soft: rgba(25,158,112,0.26); color-scheme: dark; } }
+:root[data-theme="dark"] {
+  --bg: #0e110f; --surface: #181b19; --ink: #eff1ec; --ink-2: #c1c5bc; --muted: #8d9189;
+  --grid: #2a2e2b; --axis: #3a3f3b; --ring: rgba(255,255,255,0.10);
+  --pos: #3987e5; --neg: #e66767; --mid: #353a36; --accent: #4fbf8a;
+  --s1: #3987e5; --s2: #d95926; --s3: #199e70;
+  --s1-soft: rgba(57,135,229,0.24); --s2-soft: rgba(217,89,38,0.24); --s3-soft: rgba(25,158,112,0.26); color-scheme: dark; }
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--body); font-size: 15px; line-height: 1.55; }
+.sg-wrap { max-width: 1120px; margin: 0 auto; padding: 40px 16px 80px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 64px; }
+h1, h2, h3 { font-family: var(--display); font-weight: 700; letter-spacing: 0.01em; text-wrap: balance; margin: 0; line-height: 1.1; }
+h1 { font-size: clamp(40px, 7vw, 66px); text-transform: uppercase; }
+h2 { font-size: 30px; text-transform: uppercase; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+h2 .sg-tag { font-family: var(--body); font-size: 12px; font-weight: 600; letter-spacing: 0.08em; color: var(--muted); text-transform: uppercase; }
+h3 { font-size: 20px; font-weight: 600; }
+p { margin: 0; max-width: 72ch; }
+.sg-lede { font-size: 17px; color: var(--ink-2); }
+.sg-eyebrow { font-size: 12px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--accent); }
+.sg-meta { display: flex; flex-wrap: wrap; gap: 8px 20px; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 22px; min-width: 0; }
+.sg-block { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; min-width: 0; align-content: start; }
+.sg-read { color: var(--ink-2); font-size: 14px; }
+.sg-read b { color: var(--ink); font-weight: 600; }
+.sg-panel { background: var(--surface); border: 1px solid var(--ring); border-radius: 10px; padding: 16px; min-width: 0; }
+.sg-scroll { overflow-x: auto; }
+.sg-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); gap: 20px; align-items: start; }
+.sg-three { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 16px; align-items: start; }
+.sg-findings { display: grid; gap: 10px; padding: 0; margin: 0; list-style: none; counter-reset: f; }
+.sg-findings li { display: grid; grid-template-columns: 28px 1fr; gap: 8px; align-items: start; max-width: 80ch; }
+.sg-findings li::before { counter-increment: f; content: counter(f); font-family: var(--display); font-size: 22px; font-weight: 700; color: var(--accent); line-height: 1.2; }
+.sg-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 12px; }
+.sg-kpi { display: grid; gap: 4px; align-content: start; }
+.sg-kpi .k-lbl { font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.sg-kpi .k-val { font-family: var(--display); font-size: 36px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+.sg-kpi .k-sub { font-size: 13px; color: var(--ink-2); }
+.sg-legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 12px; color: var(--ink-2); align-items: center; }
+.sg-legend .sw { width: 12px; height: 12px; border-radius: 3px; display: inline-block; vertical-align: -2px; margin-right: 6px; }
+svg { display: block; max-width: 100%; height: auto; font-family: var(--body); }
+svg text { fill: var(--ink-2); font-size: 11px; }
+svg .t-ink { fill: var(--ink); }
+svg .t-mut { fill: var(--muted); }
+.sg-mini h4 { margin: 0 0 4px; font-size: 13px; font-weight: 600; color: var(--ink); }
+.sg-mini .sg-sub { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+table { border-collapse: collapse; width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; }
+th { text-align: left; font-weight: 600; color: var(--muted); font-size: 11px; letter-spacing: 0.05em; text-transform: uppercase; padding: 6px 8px; border-bottom: 1px solid var(--axis); white-space: nowrap; }
+td { padding: 5px 8px; border-bottom: 1px solid var(--grid); white-space: nowrap; }
+td.num, th.num { text-align: right; }
+td.wrapcell { white-space: normal; min-width: 160px; }
+td.dim, span.dim { color: var(--muted); }
+.sg-pill { display: inline-block; font-size: 10px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--accent); border: 1px solid var(--ring); padding: 0 5px; border-radius: 4px; margin-left: 6px; vertical-align: 1px; }
+.sg-grid td { font-size: 12px; padding: 4px 6px; max-width: 150px; overflow: hidden; text-overflow: ellipsis; }
+.sg-grid td.c1 { background: var(--s1-soft); }
+.sg-grid td.c2 { background: var(--s2-soft); }
+.sg-grid td.c3 { background: var(--s3-soft); }
+.sg-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.sg-tabs button { font: inherit; font-size: 13px; font-weight: 500; padding: 5px 12px; border-radius: 99px; border: 1px solid var(--ring); background: var(--surface); color: var(--ink-2); cursor: pointer; }
+.sg-tabs button[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.sg-tabs button:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sg-picker { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.sg-picker select { font: inherit; font-size: 14px; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--axis); background: var(--surface); color: var(--ink); width: min(100%, 520px); }
+.sg-picker label { font-size: 13px; color: var(--muted); }
+#sg-tip { position: fixed; pointer-events: none; z-index: 20; background: var(--surface); color: var(--ink); border: 1px solid var(--ring); box-shadow: 0 6px 20px rgba(0,0,0,0.14); border-radius: 8px; padding: 8px 10px; font-size: 12px; line-height: 1.45; max-width: 300px; font-variant-numeric: tabular-nums; display: none; }
+#sg-tip b { font-weight: 600; }
+.sg-note { font-size: 13px; color: var(--muted); }
+.sg-trophies { display: grid; gap: 6px; font-size: 13px; }
+.sg-trophies div b { font-weight: 600; }
+.sg-warn { border-left: 3px solid var(--s2); padding-left: 14px; display: grid; gap: 8px; }
+.sg-issue { border-left: 3px solid var(--s2); padding: 2px 0 2px 14px; display: grid; gap: 4px; }
+.sg-issue h3 { margin: 0; font-size: 17px; }
+.sg-issue p { margin: 0; color: var(--ink-2); font-size: 14px; line-height: 1.55; max-width: 78ch; }
+.sg-issue .sg-fix { font-size: 13px; color: var(--muted); }
+details summary { cursor: pointer; font-size: 13px; color: var(--ink-2); font-weight: 500; }
+code { font-size: 12.5px; background: var(--mid); padding: 1px 5px; border-radius: 4px; }
+nav.sg-toc { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; }
+nav.sg-toc a { color: var(--ink-2); text-decoration: none; border-bottom: 1px solid var(--axis); }
+nav.sg-toc a:hover { color: var(--ink); }
+</style>
+</head>
+<body>
+<div class="sg-wrap">
+  <header class="sg-block" style="gap:14px">
+    <div class="sg-eyebrow">FOOTERA · Laboratório · save simulado · v0.13.1</div>
+    <h1>Saga de 36 temporadas</h1>
+    <p class="sg-lede" id="sg-lede"></p>
+    <div class="sg-meta" id="sg-meta"></div>
+    <nav class="sg-toc" aria-label="Seções">
+      <a href="#s-resumo">Resumo</a><a href="#s-prob">Problemas encontrados</a><a href="#s-clube">Evolução dos clubes</a><a href="#s-heg">Hegemonias</a><a href="#s-camp">Maiores campeões</a>
+      <a href="#s-int">Internacionais</a><a href="#s-jog">Jogadores</a><a href="#s-regen">Regens</a><a href="#s-apos">Aposentadorias</a>
+      <a href="#s-merc">Mercado</a><a href="#s-mundo">Saúde do universo</a><a href="#s-met">Método e limites</a>
+    </nav>
+  </header>
+
+  <section id="s-resumo">
+    <h2>O que a saga mostrou</h2>
+    <div class="sg-kpis" id="sg-kpis"></div>
+    <ol class="sg-findings" id="sg-findings"></ol>
+  </section>
+
+  <section id="s-prob">
+    <h2>Problemas encontrados no jogo <span class="sg-tag">o que a saga revelou e merece correção</span></h2>
+    <div class="sg-block" id="sg-issues"></div>
+  </section>
+
+  <section id="s-clube">
+    <h2>Evolução dos clubes <span class="sg-tag">finanças, torcida, reputação, elenco, jogadores</span></h2>
+    <p class="sg-read" id="r-clube"></p>
+    <div class="sg-two">
+      <div class="sg-block"><h3>Maiores altas de reputação</h3><div class="sg-panel sg-scroll" id="t-rep-up"></div></div>
+      <div class="sg-block"><h3>Maiores quedas de reputação</h3><div class="sg-panel sg-scroll" id="t-rep-down"></div></div>
+    </div>
+    <div class="sg-two">
+      <div class="sg-block"><h3>Maiores saldos no fim da saga</h3><div class="sg-panel sg-scroll" id="t-rich"></div></div>
+      <div class="sg-block"><h3>Maiores dívidas no fim da saga</h3><div class="sg-panel sg-scroll" id="t-poor"></div></div>
+    </div>
+    <div class="sg-block">
+      <h3>Ficha de um clube</h3>
+      <div class="sg-picker"><label for="sg-club">Clube</label><select id="sg-club"></select></div>
+      <div class="sg-kpis" id="c-kpis"></div>
+      <div class="sg-three" id="c-charts"></div>
+      <div class="sg-two">
+        <div class="sg-block"><h3 style="font-size:17px">Títulos</h3><div class="sg-panel" id="c-trophies"></div></div>
+        <div class="sg-block"><h3 style="font-size:17px">Principais jogadores</h3><div class="sg-panel sg-scroll" id="c-stars"></div></div>
+      </div>
+      <div class="sg-block"><h3 style="font-size:17px">Finanças por ano</h3><div class="sg-panel sg-scroll" id="c-fin"></div></div>
+    </div>
+  </section>
+
+  <section id="s-heg">
+    <h2>Hegemonias <span class="sg-tag">campeões nacionais e continentais por temporada</span></h2>
+    <p class="sg-read" id="r-heg"></p>
+    <div class="sg-block"><h3>Dinastias</h3><div class="sg-panel sg-scroll" id="t-dyn"></div></div>
+    <div class="sg-block">
+      <h3>Campeões por temporada</h3>
+      <div class="sg-legend"><span><span class="sw" style="background:var(--s1-soft);border:1px solid var(--s1)"></span>maior campeão da coluna</span><span><span class="sw" style="background:var(--s2-soft);border:1px solid var(--s2)"></span>2º</span><span><span class="sw" style="background:var(--s3-soft);border:1px solid var(--s3)"></span>3º</span></div>
+      <div class="sg-panel sg-scroll" id="t-grid"></div>
+    </div>
+  </section>
+
+  <section id="s-camp">
+    <h2>Maiores campeões das seis ligas principais <span class="sg-tag">títulos conquistados na saga</span></h2>
+    <p class="sg-read" id="r-camp"></p>
+    <div class="sg-three" id="t-camp"></div>
+  </section>
+
+  <section id="s-int">
+    <h2>Competições internacionais <span class="sg-tag">CONMEBOL: Libertadores, Sul-Americana, Recopa</span></h2>
+    <p class="sg-read" id="r-int"></p>
+    <div class="sg-two">
+      <div class="sg-block"><h3>Maiores campeões continentais</h3><div class="sg-panel sg-scroll" id="t-int-club"></div></div>
+      <div class="sg-block"><h3>Títulos por país</h3><div class="sg-panel sg-scroll" id="t-int-country"></div></div>
+    </div>
+    <div class="sg-block"><h3>Finais da Libertadores e da Sul-Americana</h3><div class="sg-panel sg-scroll" id="t-int-finals"></div></div>
+  </section>
+
+  <section id="s-jog">
+    <h2>Principais jogadores</h2>
+    <p class="sg-read" id="r-jog"></p>
+    <div class="sg-block"><h3>Os maiores da saga, pelo pico de força</h3><div class="sg-panel sg-scroll" id="t-greatest"></div></div>
+    <div class="sg-two">
+      <div class="sg-block"><h3>Artilheiros da saga</h3><div class="sg-panel sg-scroll" id="t-scorers"></div></div>
+      <div class="sg-block"><h3>O melhor jogador de cada temporada</h3><div class="sg-panel sg-scroll" id="t-best"></div></div>
+    </div>
+    <div class="sg-block"><h3>Artilheiro de cada liga por temporada</h3><div class="sg-panel sg-scroll" id="t-league-scorers"></div></div>
+  </section>
+
+  <section id="s-regen">
+    <h2>Regens <span class="sg-tag">jogadores criados pelo jogo que chegaram a um elenco profissional</span></h2>
+    <p class="sg-read" id="r-regen"></p>
+    <div class="sg-two">
+      <div class="sg-block sg-mini"><h3 style="font-size:17px">Estreias de regens por temporada</h3><div class="sg-panel" id="c-regen-n"></div></div>
+      <div class="sg-block sg-mini"><h3 style="font-size:17px">Regens entre os jogadores 80+ (%)</h3><div class="sg-panel" id="c-regen-share"></div></div>
+    </div>
+    <div class="sg-block"><h3>Melhores regens</h3><div class="sg-panel sg-scroll" id="t-regens"></div></div>
+    <div class="sg-two">
+      <div class="sg-block"><h3>Clubes que mais revelaram</h3><div class="sg-panel sg-scroll" id="t-academies"></div></div>
+      <div class="sg-block"><h3>Nacionalidades dos regens</h3><div class="sg-panel sg-scroll" id="t-regen-nat"></div></div>
+    </div>
+  </section>
+
+  <section id="s-apos">
+    <h2>Aposentadorias</h2>
+    <p class="sg-read" id="r-apos"></p>
+    <div class="sg-two">
+      <div class="sg-block sg-mini"><h3 style="font-size:17px">Aposentados por temporada</h3><div class="sg-panel" id="c-ret-n"></div></div>
+      <div class="sg-block sg-mini"><h3 style="font-size:17px">Idade média na aposentadoria</h3><div class="sg-panel" id="c-ret-age"></div></div>
+    </div>
+    <div class="sg-block"><h3>Grandes nomes que se aposentaram (pico 80+)</h3><div class="sg-panel sg-scroll" id="t-retired"></div></div>
+  </section>
+
+  <section id="s-merc">
+    <h2>Mercado de transferências</h2>
+    <p class="sg-read" id="r-merc"></p>
+    <div class="sg-two">
+      <div class="sg-block sg-mini"><h3 style="font-size:17px">Total gasto em taxas por ano</h3><div class="sg-panel" id="c-tr-total"></div></div>
+      <div class="sg-block sg-mini"><h3 style="font-size:17px">Maior taxa do ano</h3><div class="sg-panel" id="c-tr-max"></div></div>
+    </div>
+    <div class="sg-block"><h3>Transferências mais caras</h3><div class="sg-panel sg-scroll" id="t-transfers"></div></div>
+    <div class="sg-two">
+      <div class="sg-block"><h3>Maiores compradores (saldo líquido)</h3><div class="sg-panel sg-scroll" id="t-buyers"></div></div>
+      <div class="sg-block"><h3>Maiores vendedores (saldo líquido)</h3><div class="sg-panel sg-scroll" id="t-sellers"></div></div>
+    </div>
+  </section>
+
+  <section id="s-mundo">
+    <h2>Saúde do universo</h2>
+    <p class="sg-read" id="r-mundo"></p>
+    <div class="sg-three" id="c-world"></div>
+    <div class="sg-block"><h3>Força média das 1ªs divisões (média dos 14 melhores de cada elenco)</h3><div class="sg-three" id="c-leagues"></div></div>
+    <div class="sg-block"><h3>Reputação média das 1ªs divisões</h3><div class="sg-three" id="c-leagues-rep"></div></div>
+    <div class="sg-block sg-mini"><h3 style="font-size:17px">Técnicos demitidos por ano (todos os clubes)</h3><div class="sg-panel" id="c-sack"></div></div>
+  </section>
+
+  <section id="s-met">
+    <h2>Método e limites</h2>
+    <div class="sg-block" id="r-met"></div>
+  </section>
+</div>
+<div id="sg-tip" role="tooltip"></div>
+
+<script id="sg-data" type="application/json">__DATA__</script>
+<script id="sg-text" type="application/json">__TEXT__</script>
+<script>
+(() => {
+const D = JSON.parse(document.getElementById('sg-data').textContent);
+const T = JSON.parse(document.getElementById('sg-text').textContent);
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const nf = (x, d = 0) => Number(x).toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d });
+const money = (v) => { const a = Math.abs(v), s = v < 0 ? '−' : ''; if (a >= 1e9) return `${s}€ ${nf(a / 1e9, 2)} bi`; if (a >= 1e6) return `${s}€ ${nf(a / 1e6, a >= 1e8 ? 0 : 1)} mi`; if (a >= 1e3) return `${s}€ ${nf(a / 1e3)} mil`; return `${s}€ ${nf(a)}`; };
+const club = (id) => id && D.clubs[id] ? D.clubs[id].name : (id ? id : '—');
+const country = (id) => D.countries[id] ? D.countries[id].name : id;
+const calYear = new Set(['bra', 'arg', 'irl', 'uru', 'col', 'ecu', 'par', 'chi', 'per', 'bol', 'ven', 'jpn']);
+const seasonLbl = (s, c) => (c && calYear.has(c)) ? String(s) : `${s}/${String((s + 1) % 100).padStart(2, '0')}`;
+const leagueName = (lg) => D.leagues[lg] ? `${D.leagues[lg].name} (${country(D.leagues[lg].country)})` : lg;
+
+// ---------------------------------------------------------------- tooltip
+const tip = $('sg-tip');
+function showTip(e, html) { tip.innerHTML = html; tip.style.display = 'block'; const w = tip.offsetWidth, h = tip.offsetHeight; let x = e.clientX + 14, y = e.clientY + 14; if (x + w > innerWidth - 8) x = e.clientX - w - 14; if (y + h > innerHeight - 8) y = e.clientY - h - 14; tip.style.left = Math.max(8, x) + 'px'; tip.style.top = Math.max(8, y) + 'px'; }
+const hideTip = () => { tip.style.display = 'none'; };
+
+// ---------------------------------------------------------------- gráficos (uma série por gráfico, um eixo)
+const NS = 'http://www.w3.org/2000/svg';
+function niceTicks(lo, hi, n = 4) { if (lo === hi) { hi = lo + 1; } const span = hi - lo, step0 = span / n, mag = Math.pow(10, Math.floor(Math.log10(step0))); const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((s) => span / s <= n) || 10 * mag; const a = Math.floor(lo / step) * step, b = Math.ceil(hi / step) * step; const out = []; for (let v = a; v <= b + step / 2; v += step) out.push(Math.round(v * 1e6) / 1e6); return out; }
+/** linha (ou barras) de uma série: pts [[x, y]]; fmt para o eixo e a dica; invert para posição (1 no alto) */
+function chart(el, pts, o = {}) {
+  const W = o.w || 340, H = o.h || 170, L = o.left || 48, R = 10, Tp = 10, B = 24;
+  const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]).filter((v) => v != null);
+  if (!pts.length || !ys.length) { el.innerHTML = '<p class="sg-note">Sem dados.</p>'; return; }
+  let lo = o.min != null ? o.min : Math.min(...ys), hi = o.max != null ? o.max : Math.max(...ys);
+  if (o.zero) { lo = Math.min(0, lo); hi = Math.max(0, hi); }
+  let ticks = niceTicks(lo, hi); if (o.int) ticks = [...new Set(ticks.map(Math.round))]; lo = Math.min(lo, ticks[0]); hi = Math.max(hi, ticks.at(-1));
+  const x0 = Math.min(...xs), x1 = Math.max(...xs);
+  const bar = o.type === 'bar';
+  const bw = bar ? Math.max(2, (W - L - R) / (x1 - x0 + 1) - 2) : 0;
+  const X = (x) => bar ? L + (x - x0) * (W - L - R) / (x1 - x0 + 1) + 1 : L + (x1 === x0 ? 0 : (x - x0) * (W - L - R) / (x1 - x0));
+  const Y = (y) => o.invert ? Tp + (y - lo) * (H - Tp - B) / (hi - lo) : H - B - (y - lo) * (H - Tp - B) / (hi - lo);
+  const fmt = o.fmt || ((v) => nf(v, o.dec || 0));
+  let s = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${esc(o.label || '')}">`;
+  for (const t of ticks) s += `<line x1="${L}" x2="${W - R}" y1="${Y(t)}" y2="${Y(t)}" stroke="var(--grid)" stroke-width="1"/><text x="${L - 6}" y="${Y(t) + 4}" text-anchor="end" class="t-mut">${esc(fmt(t))}</text>`;
+  if (o.hline != null && o.hline > lo && o.hline < hi) s += `<line x1="${L}" x2="${W - R}" y1="${Y(o.hline)}" y2="${Y(o.hline)}" stroke="var(--muted)" stroke-width="1" stroke-dasharray="4 3"/><text x="${W - R}" y="${Y(o.hline) - 4}" text-anchor="end" class="t-mut">${esc(o.hlineLabel || '')}</text>`;
+  if (o.zero && lo < 0) s += `<line x1="${L}" x2="${W - R}" y1="${Y(0)}" y2="${Y(0)}" stroke="var(--axis)" stroke-width="1"/>`;
+  const step = Math.max(1, Math.ceil((x1 - x0) / 6 / 5) * 5);
+  for (let x = Math.ceil(x0 / step) * step; x <= x1; x += step) s += `<text x="${X(x) + bw / 2}" y="${H - 6}" text-anchor="middle" class="t-mut">${x}</text>`;
+  if (o.est != null && o.est >= x0) { const xe = Math.min(x1, o.est); const a = X(x0) - (bar ? 0 : 2), b = bar ? X(xe) + bw + 1 : X(xe) + (xe < x1 ? (X(xe + 1) - X(xe)) / 2 : 0); s += `<rect x="${a}" y="${Tp}" width="${Math.max(0, b - a)}" height="${H - B - Tp}" fill="var(--mid)" opacity="0.55"/><text x="${a + 4}" y="${Tp + 11}" class="t-mut" style="font-size:10px">estimado</text>`; }
+  const color = o.color || 'var(--s1)';
+  if (bar) {
+    const base = Y(Math.max(lo, 0));
+    for (const [x, y] of pts) if (y != null) { const yy = Y(y), top = Math.min(yy, base), h = Math.max(1, Math.abs(base - yy)); const r = Math.min(4, bw / 2, h); s += `<path d="M${X(x)},${top + h} V${top + r} q0,-${r} ${r},-${r} H${X(x) + bw - r} q${r},0 ${r},${r} V${top + h} Z" fill="${y < 0 ? 'var(--neg)' : color}"/>`; }
+  } else {
+    let d = ''; let pen = false;
+    for (const [x, y] of pts) { if (y == null) { pen = false; continue; } d += `${pen ? 'L' : 'M'}${X(x).toFixed(1)},${Y(y).toFixed(1)}`; pen = true; }
+    s += `<path d="${d}" fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+    const last = [...pts].reverse().find((p) => p[1] != null);
+    if (last) s += `<circle cx="${X(last[0])}" cy="${Y(last[1])}" r="4" fill="${color}" stroke="var(--surface)" stroke-width="2"/>`;
+  }
+  s += `<line class="xh" x1="0" x2="0" y1="${Tp}" y2="${H - B}" stroke="var(--axis)" stroke-width="1" visibility="hidden"/><rect class="hitzone" x="${L}" y="0" width="${W - L - R}" height="${H}" fill="transparent"/></svg>`;
+  el.innerHTML = s;
+  const svg = el.querySelector('svg'), xh = svg.querySelector('.xh');
+  svg.querySelector('.hitzone').addEventListener('mousemove', (e) => {
+    const r = svg.getBoundingClientRect(), mx = (e.clientX - r.left) * W / r.width;
+    let best = pts[0], bd = Infinity; for (const p of pts) { const dd = Math.abs(X(p[0]) + bw / 2 - mx); if (dd < bd) { bd = dd; best = p; } }
+    xh.setAttribute('x1', X(best[0]) + bw / 2); xh.setAttribute('x2', X(best[0]) + bw / 2); xh.setAttribute('visibility', 'visible');
+    showTip(e, `<b>${esc(o.xfmt ? o.xfmt(best[0]) : best[0])}</b><br>${esc(o.label || '')}: ${best[1] == null ? '—' : esc(fmt(best[1]))}${o.est != null && best[0] <= o.est ? ' <span class="dim">(estimado)</span>' : ''}${o.extra ? '<br>' + o.extra(best) : ''}`);
+  });
+  svg.querySelector('.hitzone').addEventListener('mouseleave', () => { xh.setAttribute('visibility', 'hidden'); hideTip(); });
+}
+function mini(container, title, sub, pts, o) { const d = document.createElement('div'); d.className = 'sg-panel sg-mini'; d.innerHTML = `<h4>${esc(title)}</h4>${sub ? `<div class="sg-sub">${esc(sub)}</div>` : ''}<div></div>`; container.appendChild(d); chart(d.lastElementChild, pts, { label: title, ...o }); }
+function table(el, cols, rows, empty = 'Sem dados.') {
+  if (!rows.length) { el.innerHTML = `<p class="sg-note">${empty}</p>`; return; }
+  el.innerHTML = `<table><thead><tr>${cols.map((c) => `<th class="${c.num ? 'num' : ''}">${esc(c.h)}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${cols.map((c) => { const v = c.f(r); return `<td class="${c.num ? 'num' : ''} ${c.cls || ''}">${v == null ? '<span class="dim">—</span>' : v}</td>`; }).join('')}</tr>`).join('')}</tbody></table>`;
+}
+const regenTag = (p) => p.regen ? '<span class="sg-pill">regen</span>' : '';
+
+// ---------------------------------------------------------------- dados derivados
+const S0 = D.seasons[0], S1 = D.seasons[1];
+const EST = D.rebuiltSeasons && D.rebuiltSeasons.length ? Math.max(...D.rebuiltSeasons) : null;
+const isEst = (s) => EST != null && s <= EST;
+const wx = (s) => s === S0 - 1 ? 'início (jul/2026)' : seasonLbl(s);
+const mainLeagues = D.main.map((c) => `${c}-1`);
+const series = D.series; // id -> [[season, league, rep, balance, fans, size, top14, wages, value]]
+const trophiesBy = {}; for (const [s, c, k] of D.trophies) (trophiesBy[c] ??= []).push([s, k]);
+const titleCount = (id) => (trophiesBy[id] || []).filter(([, k]) => !k.startsWith('est') && !k.startsWith('cest') && !k.startsWith('reg')).length;
+const mainClubs = Object.keys(series).filter((id) => D.main.includes(D.clubs[id].country));
+const first = (id) => series[id][0], last = (id) => series[id].at(-1);
+
+// ---------------------------------------------------------------- cabeçalho e resumo
+$('sg-lede').innerHTML = T.lede;
+$('sg-meta').innerHTML = [`Temporadas ${seasonLbl(S0 - 1)} (início) a ${seasonLbl(S1)}`, `Simulado de ${D.startDate.split('-').reverse().join('/')} a ${D.endDate.split('-').reverse().join('/')}`, ...T.meta].map((x) => `<span>${esc(x)}</span>`).join('');
+$('sg-kpis').innerHTML = T.kpis.map((k) => `<div class="sg-kpi sg-panel"><span class="k-lbl">${esc(k[0])}</span><span class="k-val">${esc(k[1])}</span><span class="k-sub">${esc(k[2])}</span></div>`).join('');
+$('sg-findings').innerHTML = T.findings.map((f) => `<li><span>${f}</span></li>`).join('');
+for (const [id, html] of Object.entries(T.reads)) if ($(id)) $(id).innerHTML = html;
+$('sg-issues').innerHTML = (T.issues || []).map((x) => `<div class="sg-issue"><h3>${esc(x.title)}</h3><p>${x.body}</p>${x.fix ? `<p class="sg-fix">${x.fix}</p>` : ''}</div>`).join('') || '<p class="sg-note">Nenhum.</p>';
+
+// ---------------------------------------------------------------- clubes: rankings
+const delta = mainClubs.map((id) => ({ id, rep0: first(id)[2], rep1: last(id)[2], d: last(id)[2] - first(id)[2], bal0: first(id)[3], bal1: last(id)[3], lg0: first(id)[1], lg1: last(id)[1], titles: titleCount(id) }));
+const repCols = [{ h: 'Clube', f: (r) => esc(club(r.id)) }, { h: 'País', f: (r) => esc(country(D.clubs[r.id].country)) }, { h: 'Reputação', num: true, f: (r) => `${r.rep0} → <b>${r.rep1}</b>` }, { h: 'Δ', num: true, f: (r) => (r.d > 0 ? '+' : '') + r.d }, { h: 'Divisão', f: (r) => `${esc(D.leagues[r.lg0]?.name || r.lg0)} → ${esc(D.leagues[r.lg1]?.name || r.lg1)}` }, { h: 'Títulos', num: true, f: (r) => r.titles }];
+table($('t-rep-up'), repCols, [...delta].sort((a, b) => b.d - a.d || b.rep1 - a.rep1).slice(0, 12));
+table($('t-rep-down'), repCols, [...delta].sort((a, b) => a.d - b.d || a.rep1 - b.rep1).slice(0, 12));
+const balCols = [{ h: 'Clube', f: (r) => esc(club(r.id)) }, { h: 'Divisão', f: (r) => esc(D.leagues[r.lg1]?.name || r.lg1) }, { h: 'Saldo inicial', num: true, f: (r) => money(r.bal0) }, { h: 'Saldo final', num: true, f: (r) => `<b>${money(r.bal1)}</b>` }];
+table($('t-rich'), balCols, [...delta].sort((a, b) => b.bal1 - a.bal1).slice(0, 12));
+table($('t-poor'), balCols, [...delta].filter((r) => r.bal1 < 0).sort((a, b) => a.bal1 - b.bal1).slice(0, 12), 'Nenhum clube dos seis países terminou com saldo negativo.');
+
+// ---------------------------------------------------------------- clubes: ficha
+const sel = $('sg-club');
+const groups = {};
+for (const id of Object.keys(series)) { const c = D.clubs[id].country; (groups[c] ??= []).push(id); }
+const order = [...D.main, ...Object.keys(groups).filter((c) => !D.main.includes(c)).sort()];
+sel.innerHTML = order.filter((c) => groups[c]).map((c) => `<optgroup label="${esc(country(c))}">${groups[c].sort((a, b) => titleCount(b) - titleCount(a) || club(a).localeCompare(club(b))).map((id) => `<option value="${id}">${esc(club(id))} (${titleCount(id)} títulos)</option>`).join('')}</optgroup>`).join('');
+const defaultClub = T.defaultClub && series[T.defaultClub] ? T.defaultClub : [...mainClubs].sort((a, b) => titleCount(b) - titleCount(a))[0];
+sel.value = defaultClub;
+function tierPos(id, s, lg) { const t = D.tables[lg]?.[s]; if (!t) return null; const i = t.indexOf(id); if (i < 0) return null; const tier = D.leagues[lg].tier; return tier === 1 ? i + 1 : (D.tables[lg.replace(/-\d$/, '-1')]?.[s]?.length || 20) + i + 1; }
+function renderClub(id) {
+  const sr = series[id], c = D.clubs[id], f0 = sr[0], f1 = sr.at(-1);
+  const tr = (trophiesBy[id] || []);
+  const leagueTitles = tr.filter(([, k]) => D.compNames[k]?.kind === 'league' && D.leagues[k]?.tier === 1).length;
+  const sp = D.sackings[id];
+  $('c-kpis').innerHTML = [
+    ['Reputação', `${f0[2]} → ${f1[2]}`, f1[2] > f0[2] ? `subiu ${f1[2] - f0[2]} pontos` : f1[2] < f0[2] ? `caiu ${f0[2] - f1[2]} pontos` : 'não mudou'],
+    ['Saldo', money(f1[3]), `começou com ${money(f0[3])}`],
+    ['Torcida', nf(f1[4]), f1[4] === f0[4] ? 'igual ao início (o jogo não muda a torcida)' : `começou com ${nf(f0[4])}`],
+    ['Títulos', String(titleCount(id)), `${leagueTitles} da 1ª divisão`],
+    ['Elenco (14 melhores)', nf(f1[6], 1), `começou com ${nf(f0[6], 1)}`],
+    ['Técnicos', sp ? String(sp.spells) : '—', sp ? `${sp.sacked} demitidos` : 'sem registro'],
+  ].map((k) => `<div class="sg-kpi sg-panel"><span class="k-lbl">${esc(k[0])}</span><span class="k-val">${esc(k[1])}</span><span class="k-sub">${esc(k[2])}</span></div>`).join('');
+  const box = $('c-charts'); box.innerHTML = '';
+  const lgAt = (s) => sr.find((r) => r[0] === s)?.[1];
+  const xfmt = (s) => s === S0 - 1 ? 'início (jul/2026)' : seasonLbl(s, c.country);
+  mini(box, 'Reputação', '1 a 99, no fim de cada temporada', sr.map((r) => [r[0], r[2]]), { xfmt });
+  mini(box, 'Saldo em caixa', 'em 1º de julho', sr.map((r) => [r[0], r[3]]), { fmt: money, zero: true, left: 62, xfmt });
+  mini(box, 'Força do elenco', 'média dos 14 melhores', sr.map((r) => [r[0], r[6]]), { dec: 1, xfmt, est: EST });
+  mini(box, 'Folha salarial mensal', EST != null ? `soma dos salários do elenco; registrada de ${seasonLbl(EST + 1, c.country)} em diante` : 'soma dos salários do elenco', sr.map((r) => [r[0], r[7]]), { fmt: money, left: 62, zero: true, xfmt });
+  mini(box, 'Valor do elenco', EST != null ? `soma dos valores de mercado; registrado de ${seasonLbl(EST + 1, c.country)} em diante` : 'soma dos valores de mercado', sr.map((r) => [r[0], r[8]]), { fmt: money, left: 62, zero: true, xfmt });
+  const pos = sr.map((r) => [r[0], tierPos(id, r[0], r[1])]);
+  const top = (D.tables[`${c.country}-1`] && Object.values(D.tables[`${c.country}-1`])[0]?.length) || 20;
+  if (pos.some((p) => p[1] != null)) mini(box, 'Posição na pirâmide', 'acima da linha: 1ª divisão; abaixo: 2ª; sem ponto: 3ª ou abaixo', pos, { invert: true, min: 1, max: Math.max(top + 4, ...pos.map((p) => p[1] || 0)), int: true, hline: top + 0.5, hlineLabel: '1ª | 2ª divisão', xfmt, extra: (p) => p[1] == null ? 'fora das duas primeiras divisões' : esc(leagueName(lgAt(p[0]) || '')) });
+  // títulos
+  const byComp = {}; for (const [s, k] of tr) (byComp[k] ??= []).push(s);
+  const kindOrder = { continental: 0, league: 1, cup: 2, supercup: 3, state: 4 };
+  const entries = Object.entries(byComp).sort((a, b) => (kindOrder[D.compNames[a[0]]?.kind] ?? 9) - (kindOrder[D.compNames[b[0]]?.kind] ?? 9) || b[1].length - a[1].length);
+  $('c-trophies').innerHTML = entries.length ? `<div class="sg-trophies">${entries.map(([k, ss]) => `<div><b>${esc(D.compNames[k]?.name || k)}</b> ×${ss.length} <span class="dim">${ss.sort((a, b) => a - b).map((s) => seasonLbl(s, D.compNames[k]?.country || c.country)).join(', ')}</span></div>`).join('')}</div>` : '<p class="sg-note">Nenhum título na saga.</p>';
+  table($('c-stars'), [{ h: 'Jogador', f: (p) => esc(p.name) }, { h: 'Pico pelo clube', num: true, f: (p) => p.peak || null }, { h: 'Jogos', num: true, f: (p) => p.apps || null }, { h: 'Gols', num: true, f: (p) => p.apps ? p.goals : null }], D.clubStars[id] || [], 'Sem jogadores registrados.');
+  const fin = D.finance[id];
+  if (!fin) { $('c-fin').innerHTML = '<p class="sg-note">Clube de liga simplificada: o jogo não lança receitas e despesas para ele.</p>'; return; }
+  const cats = [['tv', 'TV'], ['gate', 'Bilheteria'], ['sponsorship', 'Patrocínio'], ['merchandising', 'Produtos'], ['prize', 'Prêmios'], ['transfer_in', 'Vendas'], ['wages', 'Salários'], ['transfer_out', 'Compras'], ['operations', 'Operação'], ['staff', 'Comissão'], ['maintenance', 'Manutenção'], ['youth', 'Base']];
+  const years = Object.keys(fin).sort();
+  const known = new Set(cats.map((x) => x[0]));
+  table($('c-fin'), [{ h: 'Ano', f: (y) => y }, ...cats.map(([k, h]) => ({ h, num: true, f: (y) => fin[y][k] ? money(fin[y][k]) : null })), { h: 'Outros', num: true, f: (y) => { const v = Object.entries(fin[y]).filter(([k]) => !known.has(k)).reduce((a, [, v]) => a + v, 0); return v ? money(v) : null; } }, { h: 'Resultado', num: true, f: (y) => `<b>${money(Object.values(fin[y]).reduce((a, b) => a + b, 0))}</b>` }], years);
+}
+sel.addEventListener('change', () => renderClub(sel.value));
+renderClub(defaultClub);
+
+// ---------------------------------------------------------------- hegemonias
+const cols = [...mainLeagues, 'lib', 'sud'];
+const colName = (k) => k === 'lib' ? 'Libertadores' : k === 'sud' ? 'Sul-Americana' : `${D.leagues[k].name} (${D.countries[D.leagues[k].country].code})`;
+const champ = {}; for (const k of cols) { champ[k] = {}; for (const [s, c] of D.champions[k] || []) champ[k][s] = c; }
+const rankIn = {}; for (const k of cols) { const cnt = {}; for (const c of Object.values(champ[k])) cnt[c] = (cnt[c] || 0) + 1; rankIn[k] = Object.entries(cnt).sort((a, b) => b[1] - a[1]).slice(0, 3).map((x) => x[0]); }
+const allSeasons = [...new Set(cols.flatMap((k) => Object.keys(champ[k]).map(Number)))].sort((a, b) => a - b);
+$('t-grid').innerHTML = `<table class="sg-grid"><thead><tr><th>Temporada</th>${cols.map((k) => `<th>${esc(colName(k))}</th>`).join('')}</tr></thead><tbody>${allSeasons.map((s) => `<tr><td class="dim">${s}</td>${cols.map((k) => { const c = champ[k][s]; const r = c ? rankIn[k].indexOf(c) : -1; return `<td class="${r >= 0 ? 'c' + (r + 1) : ''}" title="${c ? esc(club(c)) : ''}">${c ? esc(D.clubs[c]?.short || club(c)) : '<span class="dim">—</span>'}</td>`; }).join('')}</tr>`).join('')}</tbody></table><p class="sg-note" style="margin-top:8px">A temporada europeia ${S0} é ${seasonLbl(S0)}; no Brasil e na CONMEBOL, o ano civil. Passe o mouse para ver o nome completo.</p>`;
+// dinastias: sequências de 3+ títulos seguidos, ou 5+ títulos em 8 temporadas
+const dyn = [];
+for (const k of cols) {
+  const ss = Object.keys(champ[k]).map(Number).sort((a, b) => a - b);
+  let i = 0;
+  while (i < ss.length) { let j = i; while (j + 1 < ss.length && champ[k][ss[j + 1]] === champ[k][ss[i]] && ss[j + 1] === ss[j] + 1) j++; if (j - i + 1 >= 3) dyn.push({ k, club: champ[k][ss[i]], from: ss[i], to: ss[j], n: j - i + 1, kind: 'seguidos' }); i = j + 1; }
+  const byClub = {}; for (const s of ss) (byClub[champ[k][s]] ??= []).push(s);
+  for (const [c, list] of Object.entries(byClub)) { let best = null; for (let a = 0; a < list.length; a++) { let b = a; while (b + 1 < list.length && list[b + 1] - list[a] < 8) b++; const n = b - a + 1; if (n >= 5 && (!best || n > best.n)) best = { from: list[a], to: list[b], n }; } if (best && !dyn.some((d) => d.k === k && d.club === c && d.n >= best.n)) dyn.push({ k, club: c, ...best, kind: 'em 8 temporadas' }); }
+}
+dyn.sort((a, b) => b.n - a.n || a.from - b.from);
+table($('t-dyn'), [{ h: 'Clube', f: (d) => `<b>${esc(club(d.club))}</b>` }, { h: 'Competição', f: (d) => esc(colName(d.k)) }, { h: 'Títulos', num: true, f: (d) => d.n }, { h: 'Tipo', f: (d) => d.kind }, { h: 'Período', f: (d) => `${d.from}–${d.to}` }], dyn, 'Nenhuma sequência de 3 títulos seguidos nem 5 em 8 temporadas.');
+
+// ---------------------------------------------------------------- maiores campeões
+const campBox = $('t-camp');
+for (const lg of mainLeagues) {
+  const c = D.leagues[lg].country; const cnt = {};
+  for (const [s, cl, k] of D.trophies) { const cn = D.compNames[k]; if (!cn || cn.country !== c) continue; const kind = k === lg ? 'L' : cn.kind === 'cup' ? 'C' : cn.kind === 'supercup' ? 'S' : null; if (!kind) continue; const e = (cnt[cl] ??= { L: 0, C: 0, S: 0 }); e[kind]++; }
+  const rows = Object.entries(cnt).map(([id, e]) => ({ id, ...e })).sort((a, b) => b.L - a.L || b.C - a.C || b.S - a.S).slice(0, 8);
+  const d = document.createElement('div'); d.className = 'sg-panel sg-scroll'; d.innerHTML = `<h4 style="margin:0 0 6px;font-size:14px">${esc(leagueName(lg))}</h4><div></div>`; campBox.appendChild(d);
+  table(d.lastElementChild, [{ h: 'Clube', f: (r) => esc(club(r.id)) }, { h: 'Liga', num: true, f: (r) => r.L || null }, { h: 'Copa', num: true, f: (r) => r.C || null }, { h: 'Super', num: true, f: (r) => r.S || null }], rows);
+}
+
+// ---------------------------------------------------------------- internacionais
+const intl = {}; for (const k of ['lib', 'sud', 'rec']) for (const [s, c] of D.champions[k] || []) { const e = (intl[c] ??= { lib: 0, sud: 0, rec: 0 }); e[k]++; }
+table($('t-int-club'), [{ h: 'Clube', f: (r) => esc(club(r.id)) }, { h: 'País', f: (r) => esc(country(D.clubs[r.id]?.country)) }, { h: 'Libertadores', num: true, f: (r) => r.lib || null }, { h: 'Sul-Americana', num: true, f: (r) => r.sud || null }, { h: 'Recopa', num: true, f: (r) => r.rec || null }],
+  Object.entries(intl).map(([id, e]) => ({ id, ...e })).sort((a, b) => b.lib - a.lib || b.sud - a.sud || b.rec - a.rec).slice(0, 15));
+const byCountry = {}; for (const [id, e] of Object.entries(intl)) { const c = D.clubs[id]?.country; const x = (byCountry[c] ??= { lib: 0, sud: 0, rec: 0 }); x.lib += e.lib; x.sud += e.sud; x.rec += e.rec; }
+table($('t-int-country'), [{ h: 'País', f: (r) => esc(country(r.c)) }, { h: 'Libertadores', num: true, f: (r) => r.lib || null }, { h: 'Sul-Americana', num: true, f: (r) => r.sud || null }, { h: 'Recopa', num: true, f: (r) => r.rec || null }], Object.entries(byCountry).map(([c, e]) => ({ c, ...e })).sort((a, b) => b.lib - a.lib || b.sud - a.sud));
+const finals = {}; for (const r of D.continental) if (r.stage === 'champion' || r.stage === 'runnerUp') { const e = (finals[r.season] ??= {}); e[`${r.comp}-${r.stage}`] = r.club; }
+table($('t-int-finals'), [{ h: 'Ano', f: (r) => r.s }, { h: 'Libertadores: campeão', f: (r) => r.f['lib-champion'] ? `<b>${esc(club(r.f['lib-champion']))}</b> <span class="dim">${esc(D.countries[D.clubs[r.f['lib-champion']]?.country]?.code || '')}</span>` : null }, { h: 'Vice', f: (r) => r.f['lib-runnerUp'] ? esc(club(r.f['lib-runnerUp'])) : null }, { h: 'Sul-Americana: campeão', f: (r) => r.f['sud-champion'] ? `<b>${esc(club(r.f['sud-champion']))}</b> <span class="dim">${esc(D.countries[D.clubs[r.f['sud-champion']]?.country]?.code || '')}</span>` : null }, { h: 'Vice', f: (r) => r.f['sud-runnerUp'] ? esc(club(r.f['sud-runnerUp'])) : null }],
+  Object.entries(finals).map(([s, f]) => ({ s: Number(s), f })).sort((a, b) => a.s - b.s));
+
+// ---------------------------------------------------------------- jogadores
+const pos = { GK: 'GOL', CB: 'ZAG', LB: 'LE', RB: 'LD', LWB: 'ALE', RWB: 'ALD', DM: 'VOL', CM: 'MC', LM: 'ME', RM: 'MD', AM: 'MEI', LW: 'PE', RW: 'PD', ST: 'CA', CF: 'SA' };
+const P = (p) => pos[p] || p;
+table($('t-greatest'), [{ h: '#', num: true, f: (p) => p._i }, { h: 'Jogador', f: (p) => `<b>${esc(p.name)}</b>${regenTag(p)}` }, { h: 'Pos.', f: (p) => P(p.pos) }, { h: 'Nac.', f: (p) => esc(p.nat) }, { h: 'Nasc.', num: true, f: (p) => p.born }, { h: 'Pico', num: true, f: (p) => `<b>${p.peak}</b>` }, { h: 'Idade no pico', num: true, f: (p) => p.peakAge }, { h: 'Clube no pico', f: (p) => esc(club(p.peakClub)) }, { h: 'Jogos', num: true, f: (p) => p.apps || null }, { h: 'Gols', num: true, f: (p) => p.apps ? p.goals : null }, { h: 'Situação', f: (p) => p.retired ? '<span class="dim">aposentado</span>' : esc(club(p.club)) }],
+  D.greatest.slice(0, 40).map((p, i) => ({ ...p, _i: i + 1 })));
+table($('t-scorers'), [{ h: 'Jogador', f: (p) => `<b>${esc(p.name)}</b>${regenTag(p)}` }, { h: 'Pos.', f: (p) => P(p.pos) }, { h: 'Clube principal', f: (p) => esc(club(p.mainClub)) }, { h: 'Jogos', num: true, f: (p) => p.apps }, { h: 'Gols', num: true, f: (p) => `<b>${p.goals}</b>` }, { h: 'Assist.', num: true, f: (p) => p.assists }], D.topScorersAll.slice(0, 20));
+table($('t-best'), [{ h: 'Temporada', f: (b) => seasonLbl(b.season) }, { h: 'Jogador', f: (b) => `<b>${esc(b.top[0].name)}</b>${regenTag(b.top[0])}` }, { h: 'Força', num: true, f: (b) => b.top[0].ovr }, { h: 'Idade', num: true, f: (b) => b.top[0].age }, { h: 'Clube', f: (b) => esc(club(b.top[0].club)) }], D.bestBySeason);
+const lsSeasons = [...new Set(mainLeagues.flatMap((lg) => (D.scorers[lg] || []).map((x) => x[0])))].sort((a, b) => a - b);
+const lsMap = {}; for (const lg of mainLeagues) for (const x of D.scorers[lg] || []) (lsMap[x[0]] ??= {})[lg] = x;
+$('t-league-scorers').innerHTML = `<table class="sg-grid"><thead><tr><th>Temporada</th>${mainLeagues.map((lg) => `<th>${esc(colName(lg))}</th>`).join('')}</tr></thead><tbody>${lsSeasons.map((s) => `<tr><td class="dim">${s}</td>${mainLeagues.map((lg) => { const x = lsMap[s]?.[lg]; return x ? `<td title="${esc(club(x[2]))}">${esc(x[1])} <b>${x[3]}</b></td>` : '<td class="dim">—</td>'; }).join('')}</tr>`).join('')}</tbody></table>`;
+
+// ---------------------------------------------------------------- regens
+const rs = Object.entries(D.regenBySeason).map(([s, e]) => [Number(s), e.n]).sort((a, b) => a[0] - b[0]);
+chart($('c-regen-n'), rs, { type: 'bar', label: 'Estreias', w: 520, h: 190, extra: (p) => { const e = D.regenBySeason[p[0]]; return `chegaram a 70+: ${e.n70} · a 80+: ${e.n80}`; } });
+chart($('c-regen-share'), D.world.map((w) => [w.season, w.r80]), { est: EST, xfmt: wx, label: 'Regens entre os 80+', w: 520, h: 190, min: 0, max: 100, fmt: (v) => nf(v) + '%' });
+table($('t-regens'), [{ h: '#', num: true, f: (p) => p._i }, { h: 'Jogador', f: (p) => `<b>${esc(p.name)}</b>` }, { h: 'Pos.', f: (p) => P(p.pos) }, { h: 'Nac.', f: (p) => esc(p.nat) }, { h: 'Nasc.', num: true, f: (p) => p.born }, { h: 'Pico', num: true, f: (p) => `<b>${p.peak}</b>` }, { h: 'Clube formador', f: (p) => esc(club(p.debutClub)) }, { h: 'Clube no pico', f: (p) => esc(club(p.peakClub)) }, { h: 'Jogos', num: true, f: (p) => p.apps || null }, { h: 'Gols', num: true, f: (p) => p.apps ? p.goals : null }, { h: 'Situação', f: (p) => p.retired ? '<span class="dim">aposentado</span>' : esc(club(p.club)) }], D.regenBest.slice(0, 30).map((p, i) => ({ ...p, _i: i + 1 })));
+table($('t-academies'), [{ h: 'Clube', f: (a) => esc(club(a.club)) }, { h: 'País', f: (a) => esc(country(D.clubs[a.club]?.country)) }, { h: 'Regens', num: true, f: (a) => a.n }, { h: 'Melhor pico', num: true, f: (a) => a.best }, { h: 'Pico médio', num: true, f: (a) => nf(a.avg, 1) }], D.academyTop.slice(0, 15));
+table($('t-regen-nat'), [{ h: 'Nacionalidade', f: (r) => esc(r[0]) }, { h: 'Regens', num: true, f: (r) => nf(r[1]) }, { h: '% do total', num: true, f: (r) => nf(100 * r[1] / D.regenTotal, 1) + '%' }], D.regenNat);
+
+// ---------------------------------------------------------------- aposentadorias
+chart($('c-ret-n'), D.retirements.map((r) => [r.season, r.n]), { type: 'bar', label: 'Aposentados', w: 520, h: 190, extra: (p) => { const r = D.retirements.find((x) => x.season === p[0]); return `com pico 80+: ${r.n80}`; } });
+chart($('c-ret-age'), D.retirements.map((r) => [r.season, r.age]), { label: 'Idade média', w: 520, h: 190, dec: 1 });
+table($('t-retired'), [{ h: 'Jogador', f: (p) => `<b>${esc(p.name)}</b>${regenTag(p)}` }, { h: 'Pos.', f: (p) => P(p.pos) }, { h: 'Nac.', f: (p) => esc(p.nat) }, { h: 'Pico', num: true, f: (p) => `<b>${p.peak}</b>` }, { h: 'Clube no pico', f: (p) => esc(club(p.peakClub)) }, { h: 'Aposentou-se', f: (p) => p.last != null ? `${p.last + 1} (${p.retiredAge} anos)` : null }, { h: 'Jogos', num: true, f: (p) => p.apps || null }, { h: 'Gols', num: true, f: (p) => p.apps ? p.goals : null }], D.notableRetired.slice(0, 30));
+
+// ---------------------------------------------------------------- mercado
+const ty = D.transferYears.filter((t) => t.y >= S0 && t.y <= S1 + 1);
+chart($('c-tr-total'), ty.map((t) => [t.y, t.total]), { type: 'bar', label: 'Total em taxas', fmt: money, left: 64, w: 520, h: 190, zero: true, extra: (p) => { const t = ty.find((x) => x.y === p[0]); return `${nf(t.n)} transferências, ${nf(t.paid)} pagas`; } });
+chart($('c-tr-max'), ty.map((t) => [t.y, t.max]), { label: 'Maior taxa', fmt: money, left: 64, w: 520, h: 190, zero: true });
+table($('t-transfers'), [{ h: 'Data', f: (t) => t.date.split('-').reverse().join('/') }, { h: 'Jogador', f: (t) => `<b>${esc(t.player)}</b>` }, { h: 'De', f: (t) => esc(club(t.from)) }, { h: 'Para', f: (t) => esc(club(t.to)) }, { h: 'Taxa', num: true, f: (t) => `<b>${money(t.fee)}</b>` }], D.transfers.slice(0, 25));
+const netRows = Object.entries(D.net).filter(([id]) => D.clubs[id]).map(([id, v]) => ({ id, v }));
+const netCols = [{ h: 'Clube', f: (r) => esc(club(r.id)) }, { h: 'País', f: (r) => esc(country(D.clubs[r.id].country)) }, { h: 'Saldo de transferências', num: true, f: (r) => `<b>${money(r.v)}</b>` }];
+table($('t-buyers'), netCols, [...netRows].sort((a, b) => a.v - b.v).slice(0, 12));
+table($('t-sellers'), netCols, [...netRows].sort((a, b) => b.v - a.v).slice(0, 12));
+
+// ---------------------------------------------------------------- universo
+const wb = $('c-world');
+mini(wb, 'Jogadores em atividade', 'com e sem clube', D.world.map((w) => [w.season, w.active]), { est: EST, xfmt: wx, left: 54 });
+mini(wb, 'Jogadores sem clube', EST != null ? `livres no mercado; registrado de ${seasonLbl(EST + 1)} em diante` : 'livres no mercado', D.world.map((w) => [w.season, isEst(w.season) ? null : w.free]), { xfmt: wx, zero: true });
+mini(wb, 'Força média de quem tem clube', 'todas as divisões', D.world.map((w) => [w.season, w.avgOvr]), { est: EST, xfmt: wx, dec: 1 });
+mini(wb, 'Jogadores com força 80+', 'em atividade', D.world.map((w) => [w.season, w.p80]), { est: EST, xfmt: wx, zero: true });
+mini(wb, 'Jogadores com força 85+', 'em atividade', D.world.map((w) => [w.season, w.p85]), { est: EST, xfmt: wx, zero: true });
+mini(wb, 'Aposentados acumulados', 'desde o início', D.world.map((w) => [w.season, w.retired]), { est: EST, xfmt: wx, zero: true, left: 54 });
+const lb = $('c-leagues'), lr = $('c-leagues-rep');
+const allStr = mainLeagues.flatMap((lg) => (D.leagueStrength[lg] || []).map((r) => r[1])), allRep = mainLeagues.flatMap((lg) => (D.leagueStrength[lg] || []).map((r) => r[2]));
+for (const lg of mainLeagues) {
+  mini(lb, leagueName(lg), null, (D.leagueStrength[lg] || []).map((r) => [r[0], r[1]]), { est: EST, xfmt: wx, dec: 1, min: Math.floor(Math.min(...allStr)), max: Math.ceil(Math.max(...allStr)) });
+  mini(lr, leagueName(lg), null, (D.leagueStrength[lg] || []).map((r) => [r[0], r[2]]), { xfmt: wx, dec: 1, min: Math.floor(Math.min(...allRep)), max: Math.ceil(Math.max(...allRep)) });
+}
+chart($('c-sack'), D.sackYears.filter((x) => x.y >= S0 && x.y <= S1 + 1).map((x) => [x.y, x.n]), { type: 'bar', label: 'Demissões', w: 1060, h: 180 });
+
+$('r-met').innerHTML = T.method.map((p) => `<p class="sg-read">${p}</p>`).join('');
+})();
+</script>
+</body>
+</html>

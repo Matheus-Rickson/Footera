@@ -1645,6 +1645,70 @@ Commit anterior: `8cca05e` (base fixa, simulação por divisão, nova carreira).
       jogos (limite 1,12×). Em 900 jogos o efeito fica entre 0 e +7% em todas as variantes testadas, inclusive sem as mudanças desta
       versão; reforçar o risco pioraria o Zagueiro Agressivo, que já está fora do equilíbrio;
     - desarmes por time 28,5 em 100 jogos (limite 28; 27,8 em 300).
-  - **Pendente:** nos clubes reais o ala esquerdo ainda rende +23% (era +41%) com os mesmos jogadores; 9 das 43 funções fora de
-    ±0,10 gol por jogo (eram 4); empenho e resistência −0,12 e −0,11 com a função automática (fora do ruído de 95%, dentro do de 99%).
+  - **Pendente (corrigido na etapa seguinte):** nos clubes reais o ala esquerdo ainda rende +23% (era +41%) com os mesmos jogadores;
+    "9 das 43 funções fora de ±0,10" usava o saldo bruto — relativo à referência da posição eram 5 fora e 5 no limite; empenho e
+    resistência −0,12 e −0,11 com a função automática (fora do ruído de 95%, dentro do de 99%).
     Relatório: bateria de 20 mil partidas refeita, com a seção "Lados do campo" (v0.13 × v0.13.1).
+- **v0.13.1 (segunda etapa) — funções recalibradas e escolha automática sem custo (sem commit).** Plano aprovado pelo usuário
+  ("Concordo, pode seguir"): cada função a no máximo ±0,10 gol por jogo da referência da posição e subir empenho ou resistência sem
+  piorar o time pela troca automática de função. Detalhes em `docs/MATCH_ENGINE_V2.md` ("Funções recalibradas").
+  - **Critério corrigido:** a referência é o espelho idêntico de cada posição (função automática dos dois lados, mesmas sementes), que
+    não dá zero (−0,035 na maioria, +0,017 no ala do 3-5-2). A bateria mede a linha `<pos>:auto` e `lab/debug/analyze.ts` desconta.
+  - **11 funções ajustadas** (`playerRoles.ts`): Recuperador, Volante Dinâmico (resumo: "Disputa cada bola no meio e oferece opção de
+    passe."), Goleiro Construtor, Ponta Invertido, Zagueiro Agressivo, Ala Invertido, Meia de Contenção, Ala Defensivo, Meia
+    Infiltrador, Lateral Ofensivo e Ponta Defensivo. `finBase` 0,445 → 0,465 (os gols tinham caído para 2,77 com menos chute no Ponta
+    Invertido e no Meia Infiltrador, muito usados pelos clubes reais).
+  - **Escolha automática (`bestRole`) não mudou:** o empenho não é lido pelo motor; só pesa na compatibilidade e levava o time para
+    três funções do lado negativo (Lateral Ofensivo, Volante Dinâmico, Ponta Defensivo). Com elas ajustadas o efeito some no ruído.
+  - **Campinho (`roleMotion.ts`):** "corta para dentro e finaliza" vale também para quem parte do lado, chuta mais e cruza menos (o
+    Ponta Invertido ficou com `shoot` 1,05). Mutação: sem a regra, `role-motion.test.ts` falha.
+  - **Testado (bateria final, código atual):** 43 de 43 funções dentro de ±0,10 da referência (4000 jogos cada; pior Zagueiro
+    Agressivo −0,094); atributos +4 com função automática: empenho −0,074 e resistência −0,026 (±0,10), nenhum negativo fora do ruído.
+    Laboratório (4000 jogos, 2520 por formação): 20 de 20 metas, gols 2,88 (xG 3,00), 43,5 / 25,2 / 31,3 %, 0x0 7,0 %, equilíbrio
+    entre formações 0,19, 35,8 ms por partida. `npm test`: 425 de 425.
+  - **Testes ajustados** (medição maior anotada em cada um):
+    - "risco nas costas" saiu de `roles.test.ts` (fica a parte de finalização do centroavante): o Goleiro Líbero tem risco maior que o
+      Construtor, e o risco das funções só mexe na proteção da área (`riskOrg` 0,09 × soma = ±5%), não na quantidade de
+      contra-ataques. 900 jogos: contra-ataques 405–458 em seis combinações; xG sofrido 2,20 × 2,12, que se inverte com `riskOrg` 0;
+    - mentalidade: limite 0,13 → 0,15 (3000 jogos: defensiva −0,041, ofensiva −0,019; nestas 1000 sementes a defensiva dá −0,135);
+    - desarmes por time: limite 28 → 29 (27,8 em 400 jogos);
+    - ala forte × fraco: limite de passes 1,2 → 1,1 (forte na direita 56,5 × 48,3 em 400 jogos; a mutação `recvQ` 0 continua falhando).
+  - **Pendente:** risco nas costas das funções imperceptível no resultado (reforçar é decisão de design e mexe no equilíbrio); empenho
+    sem efeito direto no motor (dar um efeito, por exemplo na pressão ou na recomposição, é mecânica nova); nos clubes reais o ala
+    esquerdo rende +27% e o lateral +18% com os mesmos jogadores (1500 jogos, oscila alguns pontos); risco do ataque total (xG contra
+    +9%, meta ~+30%).
+    Relatório: bateria de 20 mil partidas refeita com o código final e republicada no mesmo link.
+- **v0.13.1 (terceira etapa) — ataque total com risco, empenho no motor, lados e funções reajustadas (sem commit).** Pedido do usuário:
+  "ajuste primeiro o item 3 referente ao risco do ataque total, após isso faça o restante" (as pendências da segunda etapa). Detalhes
+  em `docs/MATCH_ENGINE_V2.md` ("Terceira etapa").
+  - **Ataque total (item 3):** quem perde a bola atacando com tudo fica mais exposto ao contra-ataque: a exposição (`expo`/`expoProg`)
+    é multiplicada por 1 + `expoMt` 2,5 (ofensiva) + `expoPress` 1 × (pressão − 3). Equilibrado e defensivo não mudam. Bateria (3.000
+    jogos, reprise com a mesma semente): só a tática, finalizações +55%, xG +50%, **xG contra +22%** (era +9%), +0,20 ponto por jogo;
+    com o 3-4-3 junto, xG contra **+34%** e o ganho em pontos some (−0,03 ± 0,02).
+  - **Empenho no motor:** sem a bola, a velocidade de quem defende sobe `wrDef` 0,4 × (empenho/20 − 0,6) e a pressão do mais próximo
+    `wrPress` 1 × o mesmo (empenho 12 é neutro). Atributo +4 na bateria: −0,07 → **+0,18 ± 0,05**; empenho 18 × 12: +3,8% de desarmes
+    e interceptações (2.000 jogos).
+  - **Risco nas costas:** o teste de `roles.test.ts` voltou (600 jogos), medindo o xG sofrido total; o de contra-ataque é raro demais
+    (~0,05 por jogo) e trocava de sinal. 3.000 jogos (`lab/debug/riskprobe.ts`): +7,7%, à frente nos 10 lotes; com `riskOrg` 0 inverte.
+  - **Lados:** sem a bola o segundo atacante defende do lado da bola (`ssDefSide` 1), e as fases do vaivém e da corrida sem a bola são
+    sorteadas por jogo (`phase:<semente>`), não mais fixas pela vaga. Vaga esquerda nos clubes reais: ala +27% → **+10%**, lateral
+    +18% → **+3%**, meia −4%, ponta −8% (1.500 jogos). Com atributos iguais, o ala forte rende o mesmo dos dois lados (2,17 × 2,14).
+  - **Funções:** os mecanismos novos tiraram 8 funções da faixa (Atacante de Pressão +0,19, Ala Defensivo +0,17…). Ajustadas: Ala
+    Ofensivo, Volante Dinâmico, Recuperador, Ponta Aberto, Ponta Construtor, Atacante de Pressão, Falso 9, Atacante de Profundidade.
+    A bateria passou a medir 8.000 jogos por função (duas amostras de 4.000, `SEEDOFF`): com 4.000 e 43 funções, a mais distante
+    ficaria perto de ±0,13 só pelo acaso. Resultado: **43 de 43 dentro de ±0,10** (pior Zagueiro Agressivo −0,089 ± 0,023).
+  - **Calibração:** `expo` 0,04 → 0,03, `jogDef` 0,8 → 0,85, `finBase` 0,465 (mantido), `cornerShot` 0,3 → 0,22, `cutCorner`
+    0,62 → 0,72. Laboratório (4.000 jogos, 2.520 por formação): **20 de 20 metas**, gols 2,87 (xG 2,98), 46,5 / 25,1 / 28,5 %, 0x0
+    7,2 %, escanteios 4,2, equilíbrio entre formações 0,16.
+  - **Testes:** `npm test` 427 de 427 (o de desempenho "rodada de 40 jogos < 2 s" falhou uma vez com o computador ocupado por
+    outra bateria e passou sozinho; a margem diminuiu). Novos ou ajustados: ataque total (multiplicador ligado × desligado), empenho
+    (400 jogos, limite +1,5%), risco nas costas (xG sofrido, limite +4%), lados (`match-sides` sd4, limite de passes 1,035),
+    calibração (escanteios ≥ 4 nos 500 jogos sintéticos). **Mutações:** `expoMt`/`expoPress` 0, `wrDef`/`wrPress` 0, `riskOrg` 0,
+    `ssDefSide` 0 e fases fixas — cada uma derruba um teste.
+  - **Ferramentas:** os scripts da bateria saíram do scratchpad para `lab/debug/` (`runall.sh`, `battery.ts`, `analyze.ts`,
+    `rolebal.ts`, `sides.ts`, `labk.ts` para calibrar com `K2OV=nome=valor`, `riskprobe.ts`, `wrprobe.ts`, `report/`). `lab/debug`
+    ficou fora do `npm run typecheck` (são ferramentas rodadas direto pelo node; tinham 25 erros de tipo que quebrariam o build).
+    `report/view.cjs` travava na segunda janela (o Electron fechava ao destruir a primeira): corrigido.
+  - **Relatório:** bateria de 20 mil partidas refeita com o código final e republicada no mesmo link.
+  - **Pendente:** com o 3-4-3 o ataque total não rende pontos (a reorganização põe jogadores reais fora da vaga de origem; não medido
+    à parte). Telas sem mudança nesta etapa.

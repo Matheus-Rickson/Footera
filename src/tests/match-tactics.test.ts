@@ -32,7 +32,7 @@ const A = sheet('A', '4-2-3-1'), B = sheet('B', '4-2-3-1');
 
 /** jogos em que o time 0 sofre (ou faz) o 1º gol: base e reprise com a mudança no minuto seguinte; soma chutes e xG dali ao fim */
 function afterFirstGoal(trigger: 'conceded' | 'scored', change: (tick: number) => Intervention[], games: number) {
-  const acc = { base: [0, 0, 0, 0], alt: [0, 0, 0, 0] };
+  const acc: { base: [number, number, number, number]; alt: [number, number, number, number] } = { base: [0, 0, 0, 0], alt: [0, 0, 0, 0] };
   let used = 0;
   for (let k = 0; used < games && k < games * 5; k++) {
     const seed = `tactics-${trigger}-${k}`, control = { team: 0 as const, until: 999 };
@@ -160,6 +160,44 @@ test('Contra-ataque: quem ataca com tudo e perde a bola com muita gente à frent
   // clubes médios, 150 jogos: 8,7 × 6,7 (+30%) na primeira medição; com 450 jogos o efeito fica entre +10% e +16% (o caos do motor muda
   // muito a amostra de 150). Sem o mecanismo as duas medições são idênticas (razão 1), então o limite baixo ainda pega a mutação.
   assert.ok(on > off * 1.05, `xG de contra-ataque sofrido: ${on.toFixed(1)} com a exposição × ${off.toFixed(1)} sem`);
+});
+
+test('Ataque total: quem ataca com tudo (ofensiva e pressão alta) fica mais exposto ao contra-ataque que o time equilibrado', () => {
+  // v0.13.1: a exposição de quem perde a bola é multiplicada por 1 + expoMt (ofensiva) + expoPress × (pressão − 3); equilibrado não muda
+  const mid = midClubs(), ATT: TeamTactics = { ...BALANCED, mentality: 'attacking', pressing: 5 };
+  const counterXg = (tac: TeamTactics) => {
+    let xg = 0;
+    for (let k = 0; k < 300; k++) for (const e of simulateMatch(sheetOf(mid[k % mid.length]!, tac, '4-3-3'), sheetOf(mid[(k + 3) % mid.length]!, BALANCED, '4-3-3'), { seed: `ta-${k}`, engine: 'v2' }).events) if ((e.type === 'shot' || e.type === 'goal') && e.team === 1 && e.chance === 'counter') xg += e.xg ?? 0;
+    return xg;
+  };
+  const on = counterXg(ATT), off = without({ expoMt: 0, expoPress: 0 }, () => counterXg(ATT));
+  // medido (300 jogos, antes da calibração final, com expo 0,04): 22,7 × 13,5 (+68%). Com o time equilibrado: 8,1 × 8,5 — o multiplicador não vale para ele; a diferença vem da IA
+  // do adversário, que perdendo vai à ofensiva e fica exposta, mudando o jogo dali em diante.
+  assert.ok(on > off * 1.15, `xG de contra-ataque sofrido no ataque total: ${on.toFixed(1)} com o multiplicador × ${off.toFixed(1)} sem`);
+});
+
+test('Empenho: sem a bola, quem tem mais empenho recompõe mais rápido e pressiona mais forte (empenho 12 é neutro)', () => {
+  // v0.13.1: antes o motor não lia o empenho (só pesava na escolha da função). Time com empenho 18 contra empenho 12, funções fixas
+  // iguais (para não misturar a troca automática de função), mesmas sementes com o efeito ligado e desligado.
+  const withWr = (tag: string, wr: number): TeamSheet => {
+    const s = sheet(tag, '4-3-3', { GK: 'gk_tradicional', CB: 'cb_defensivo', LB: 'fb_defensivo', RB: 'fb_defensivo', DM: 'dm_primeiro', CM: 'cm_box', LW: 'w_aberto', RW: 'w_aberto', CF: 'cf_pivo' });
+    return { ...s, lineup: s.lineup.map((l) => ({ ...l, player: { ...l.player, attributes: { ...l.player.attributes, mental: { ...l.player.attributes.mental, workRate: wr } } } })) } as TeamSheet;
+  };
+  const run = (wr: number) => {
+    let def = 0;
+    for (let k = 0; k < 400; k++) {
+      const home = k % 2 === 0, Aw = withWr('A', wr), Bw = sheet('B', '4-3-3');
+      const o = home ? simulateMatch(Aw, Bw, { seed: `wr-${k}`, engine: 'v2' }) : simulateMatch(Bw, Aw, { seed: `wr-${k}`, engine: 'v2' });
+      const s = o.stats[home ? 0 : 1]; def += s.tackles + s.interceptions;
+    }
+    return def / 400;
+  };
+  const hi = run(18), hiOff = without({ wrDef: 0, wrPress: 0 }, () => run(18));
+  // medido (2000 jogos, lab/debug/wrprobe.ts): 52,4 × 50,4 desarmes + interceptações por jogo (+3,8%), à frente nos 10 lotes de 200
+  // (o menor +1,1%; nos de 400, +2,4%); xG sofrido −4%. Empenho +4 na bateria de 20 mil (clubes, função automática): −0,07 → +0,18 ± 0,05
+  assert.ok(hi > hiOff * 1.015, `desarmes + interceptações com empenho 18: ${hi.toFixed(2)} com o efeito × ${hiOff.toFixed(2)} sem`);
+  // empenho 12 é o ponto neutro: o efeito ligado ou desligado dá o mesmo jogo
+  assert.equal(run(12), without({ wrDef: 0, wrPress: 0 }, () => run(12)), 'empenho 12 não muda nada');
 });
 
 test('Pressão 4–5: um terceiro jogador sobe na saída de bola do adversário', () => {
